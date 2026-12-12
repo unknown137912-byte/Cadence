@@ -100,10 +100,19 @@ private struct YouTubeMusicLoginWebView: NSViewRepresentable {
             self.onSignedIn = onSignedIn
         }
 
+        func webView(_ webView: WKWebView, webContentProcessDidTerminate: WKWebView) {
+            // Recover from a terminated WebKit process instead of a blank login page.
+            if let url = webView.url { webView.load(URLRequest(url: url)) }
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard !didComplete,
-                  webView.url?.scheme == "https",
-                  webView.url?.host?.lowercased() == "music.youtube.com",
+                  webView.url?.scheme == "https" else { return }
+            if webView.url?.host?.lowercased() == "accounts.google.com" {
+                reportGoogleBlockIfPresent(in: webView)
+                return
+            }
+            guard webView.url?.host?.lowercased() == "music.youtube.com",
                   !isCheckingCookies else { return }
             isCheckingCookies = true
             onStatus("Checking the YouTube Music session…")
@@ -116,8 +125,10 @@ private struct YouTubeMusicLoginWebView: NSViewRepresentable {
                     self.didComplete = true
                     self.onStatus("YouTube Music session connected.")
                     self.onSignedIn()
-                } catch {
+                } catch let error as AuthError where error == .invalidCookies {
                     self.onStatus("The page loaded, but Google sign-in was not detected. Finish signing in, then wait for YouTube Music to load.")
+                } catch {
+                    self.onStatus("YouTube Music loaded, but saving the sign-in session failed: \(error.localizedDescription)")
                 }
             }
         }
@@ -128,6 +139,18 @@ private struct YouTubeMusicLoginWebView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             reportNavigationError(error)
+        }
+
+        private func reportGoogleBlockIfPresent(in webView: WKWebView) {
+            webView.evaluateJavaScript("document.body ? document.body.innerText.slice(0, 4000) : ''") { [weak self] result, _ in
+                guard let text = result as? String else { return }
+                let lower = text.lowercased()
+                if lower.contains("may not be secure")
+                    || lower.contains("couldn't sign you in")
+                    || lower.contains("could not sign you in") {
+                    self?.onStatus("Google blocked sign-in in this embedded page. Close this and try again.")
+                }
+            }
         }
 
         private func reportNavigationError(_ error: Error) {

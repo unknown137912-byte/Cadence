@@ -29,7 +29,7 @@ final class GoogleOAuthFlow {
         }
 
         let verifier = try Self.randomURLSafeString(byteCount: 32)
-        let challenge = Self.base64URL(SHA256.hash(data: Data(verifier.utf8)))
+        let challenge = Self.base64URL(Array(SHA256.hash(data: Data(verifier.utf8))))
         let state = try Self.randomURLSafeString(byteCount: 24)
         let listener = try LoopbackOAuthListener()
         let redirectURI = try await listener.start()

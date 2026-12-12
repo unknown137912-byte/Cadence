@@ -38,6 +38,7 @@ struct CadenceRootView: View {
                 }
             }
             .navigationSplitViewStyle(.balanced)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
             .tint(Color.cadenceAccent)
 
             if appModel.playback.currentItem?.videoId != nil {
@@ -85,7 +86,6 @@ struct CadenceRootView: View {
         }
         .onChange(of: appModel.playback.queue) { _, _ in appModel.persistPlaybackState() }
         .onChange(of: appModel.playback.currentIndex) { _, _ in appModel.persistPlaybackState() }
-        .onChange(of: appModel.playback.elapsedSeconds) { _, _ in appModel.systemMediaControls.update() }
         .onChange(of: appModel.playback.isPlaying) { _, isPlaying in
             if isPlaying, let item = appModel.playback.currentItem,
                appModel.library.history.first?.stableID != item.stableID {
@@ -108,6 +108,7 @@ struct CadenceRootView: View {
 }
 
 private struct SidebarView: View {
+    @Environment(AppModel.self) private var appModel
     @Binding var selection: AppSection?
 
     var body: some View {
@@ -125,6 +126,7 @@ private struct SidebarView: View {
             }
 
             Section {
+                accountButton
                 sidebarRow(for: .settings)
             }
         }
@@ -142,6 +144,34 @@ private struct SidebarView: View {
                 .accessibilityLabel("Search music")
             }
         }
+    }
+
+    private var accountButton: some View {
+        let session = appModel.authentication.state.session
+        let isConnected = session?.method == .cookies
+        return Button { appModel.presentedSheet = .auth } label: {
+            HStack(spacing: 10) {
+                Image(systemName: isConnected ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.plus")
+                    .font(.title3)
+                    .foregroundStyle(Color.cadenceAccent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isConnected ? (session?.email ?? "Connected") : "Sign in")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.cadenceInk)
+                        .lineLimit(1)
+                    if isConnected {
+                        Text("Manage account")
+                            .font(.caption)
+                            .foregroundStyle(Color.cadenceMutedInk)
+                    }
+                }
+                Spacer()
+            }
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sidebar-sign-in")
+        .accessibilityLabel(isConnected ? "Manage YouTube Music account" : "Sign in to YouTube Music")
     }
 
     @ViewBuilder

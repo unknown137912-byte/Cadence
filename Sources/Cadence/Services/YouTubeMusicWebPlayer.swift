@@ -142,7 +142,11 @@ final class YouTubeMusicWebPlayer: NSObject {
           videoURL: video.currentSrc || video.src || ''
         });
       };
-      const bind = () => {
+      let lastBind = 0;
+      const bind = (force = false) => {
+        const now = Date.now();
+        if (!force && now - lastBind < 400) return;
+        lastBind = now;
         const video = findVideo(document);
         if (!video || video === activeVideo) return;
         activeVideo = video;
@@ -157,13 +161,30 @@ final class YouTubeMusicWebPlayer: NSObject {
         publish();
       };
       window.__cadenceMusicPlayer = {
-        play: () => { bind(); if (activeVideo) activeVideo.play().catch(() => send('error', { message: 'Playback was blocked by the website. Press Play again.' })); },
-        pause: () => { bind(); if (activeVideo) activeVideo.pause(); },
-        seek: (seconds) => { bind(); if (activeVideo && Number.isFinite(seconds)) activeVideo.currentTime = seconds; },
-        setVolume: (value) => { bind(); if (activeVideo) activeVideo.volume = Math.min(1, Math.max(0, Number(value) || 0)); }
+        play: () => {
+          bind(true);
+          if (!activeVideo) return;
+          const attempt = () => {
+            const video = activeVideo;
+            if (!video) return;
+            video.play().catch((error) => {
+              if (!error || error.name === 'AbortError') return;
+              if (error.name === 'NotAllowedError') {
+                send('error', { message: 'Playback was blocked by the website. Press Play again.' });
+              } else {
+                send('error', { message: 'YouTube Music could not play this item.' });
+              }
+            });
+          };
+          if (activeVideo.readyState >= 2) attempt();
+          else activeVideo.addEventListener('canplay', attempt, { once: true });
+        },
+        pause: () => { bind(true); if (activeVideo) activeVideo.pause(); },
+        seek: (seconds) => { bind(true); if (activeVideo && Number.isFinite(seconds)) activeVideo.currentTime = seconds; },
+        setVolume: (value) => { bind(true); if (activeVideo) activeVideo.volume = Math.min(1, Math.max(0, Number(value) || 0)); }
       };
-      const observer = new MutationObserver(bind);
-      observer.observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+      const observer = new MutationObserver(() => bind());
+      observer.observe(document.documentElement || document, { childList: true, subtree: true });
       window.setInterval(bind, 750);
       bind();
     })();
@@ -204,6 +225,15 @@ extension YouTubeMusicWebPlayer: WKScriptMessageHandler, WKNavigationDelegate {
         isReady = true
         setVolume(volume)
         if pendingVideoID != nil { play() }
+    }
+
+    func webView(_ webView: WKWebView, webContentProcessDidTerminate: WKWebView) {
+        // WebKit killed the page process (e.g. under memory pressure from the
+        // music site). Reload instead of leaving a blank, dead player.
+        let url = webView.url
+            ?? pendingVideoID.flatMap { watchURL(videoID: $0) }
+            ?? URL(string: YouTubeMusicWebKitSession.musicOrigin)
+        if let url { webView.load(URLRequest(url: url)) }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

@@ -65,9 +65,11 @@ final class PlaybackController {
     var durationText: String { Self.timeText(durationSeconds) }
 
     init(
-        engine: AudioPlaybackEngine = AudioPlaybackEngine(),
-        youtubeMusicPlayer: YouTubeMusicWebPlayer = YouTubeMusicWebPlayer()
+        engine: AudioPlaybackEngine? = nil,
+        youtubeMusicPlayer: YouTubeMusicWebPlayer? = nil
     ) {
+        let engine = engine ?? AudioPlaybackEngine()
+        let youtubeMusicPlayer = youtubeMusicPlayer ?? YouTubeMusicWebPlayer()
         self.engine = engine
         self.youtubeMusicPlayer = youtubeMusicPlayer
         engine.onTimeUpdate = { [weak self] seconds in

@@ -49,7 +49,7 @@ struct SettingsView: View {
     private var accountCard: some View {
         SurfaceCard {
             VStack(alignment: .leading, spacing: 14) {
-                Label("Account credentials", systemImage: "person.crop.circle")
+                Label("YouTube Music account", systemImage: "person.crop.circle")
                     .font(.headline).foregroundStyle(Color.cadenceInk)
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
@@ -57,7 +57,7 @@ struct SettingsView: View {
                         Text(accountFootnote).font(.caption).foregroundStyle(Color.cadenceMutedInk)
                     }
                     Spacer()
-                    Button(appModel.authentication.state.isSignedIn ? "Manage" : "Store securely") {
+                    Button(appModel.authentication.state.isSignedIn ? "Manage" : "Sign in to YouTube Music") {
                         showAccountSheet = true
                     }
                     .buttonStyle(.bordered)

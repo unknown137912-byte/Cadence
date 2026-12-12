@@ -89,8 +89,9 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         self.id = id
         self.kind = kind
         self.title = title
-        self.subtitle = subtitle
-        self.artist = artist
+        self.subtitle = Self.cleanedDisplayText(subtitle)
+        let cleanedArtist = Self.cleanedDisplayText(artist)
+        self.artist = cleanedArtist.isEmpty ? Self.cleanedDisplayText(subtitle) : cleanedArtist
         self.durationSeconds = durationSeconds
         self.artworkTone = artworkTone
         self.isExplicit = isExplicit
@@ -110,6 +111,16 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         self.previewURL = previewURL
     }
 
+    /// Drops renderer enum tokens (MUSIC_...) and lone bullet segments that
+    /// leak into subtitle/artist text from catalog responses, including
+    /// rows persisted before that filtering existed.
+    private static func cleanedDisplayText(_ value: String) -> String {
+        value.components(separatedBy: " · ")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "•" && $0 != "·" && !$0.hasPrefix("MUSIC_") }
+            .joined(separator: " · ")
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, kind, title, subtitle, artist, durationSeconds, artworkTone, isExplicit
         case artworkURL, videoId, browseId, channelId, album, albumId, year
@@ -121,8 +132,10 @@ struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         id = try container.decode(String.self, forKey: .id)
         kind = try container.decode(MediaKind.self, forKey: .kind)
         title = try container.decode(String.self, forKey: .title)
-        subtitle = try container.decode(String.self, forKey: .subtitle)
-        artist = try container.decode(String.self, forKey: .artist)
+        let decodedSubtitle = try container.decode(String.self, forKey: .subtitle)
+        subtitle = Self.cleanedDisplayText(decodedSubtitle)
+        let decodedArtist = Self.cleanedDisplayText(try container.decode(String.self, forKey: .artist))
+        artist = decodedArtist.isEmpty ? subtitle : decodedArtist
         durationSeconds = try container.decodeIfPresent(Int.self, forKey: .durationSeconds)
         artworkTone = try container.decodeIfPresent(ArtworkTone.self, forKey: .artworkTone) ?? .violet
         isExplicit = try container.decodeIfPresent(Bool.self, forKey: .isExplicit) ?? false

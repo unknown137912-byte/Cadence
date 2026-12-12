@@ -132,21 +132,20 @@ struct NowPlayingView: View {
                             .accessibilityLabel("Close Now Playing")
                         }
 
+                        // The live music.youtube.com page does not lay out
+                        // correctly in a small player-sized frame (it crops
+                        // and duplicates Cadence's controls), and sharing one
+                        // WKWebView between this sheet and the hidden root
+                        // host makes the two fight over its size. Playback
+                        // keeps running through that hidden root player;
+                        // here we just show artwork and Cadence's controls.
+                        ArtworkView(item: item, size: 360, cornerRadius: 28)
+                            .shadow(color: .black.opacity(0.30), radius: 30, y: 18)
+
                         if item.videoId != nil {
-                            YouTubeMusicPlayerHost(player: appModel.playback.youtubeMusicPlayer)
-                                .frame(width: 520, height: 292)
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .overlay(alignment: .bottomLeading) {
-                                    Label("Official YouTube Music player", systemImage: "play.rectangle.fill")
-                                        .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 7)
-                                        .background(.ultraThinMaterial, in: Capsule())
-                                        .padding(12)
-                                }
-                        } else {
-                            ArtworkView(item: item, size: 360, cornerRadius: 28)
-                                .shadow(color: .black.opacity(0.30), radius: 30, y: 18)
+                            Label("Playing via the official YouTube Music player", systemImage: "play.rectangle.fill")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.cadenceMutedInk)
                         }
 
                         VStack(alignment: .leading, spacing: 5) {
@@ -297,7 +296,6 @@ struct QueueView: View {
                 }
                 ToolbarItemGroup(placement: .automatic) {
                     if !appModel.playback.queue.isEmpty {
-                        EditButton()
                         Button("Clear") {
                             appModel.playback.clearQueue()
                         }

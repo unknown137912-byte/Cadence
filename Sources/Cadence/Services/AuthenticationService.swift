@@ -14,11 +14,11 @@ final class AuthenticationService {
     private let credentialKey = "provider_session"
 
     init(
-        keychain: KeychainStore = KeychainStore(),
-        googleOAuth: GoogleOAuthFlow = GoogleOAuthFlow()
+        keychain: KeychainStore? = nil,
+        googleOAuth: GoogleOAuthFlow? = nil
     ) {
-        self.keychain = keychain
-        self.googleOAuth = googleOAuth
+        self.keychain = keychain ?? KeychainStore()
+        self.googleOAuth = googleOAuth ?? GoogleOAuthFlow()
         restoreSession()
     }
 

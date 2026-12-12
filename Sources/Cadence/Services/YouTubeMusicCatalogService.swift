@@ -220,10 +220,11 @@ enum YouTubeMusicResponseParser {
         let renderers = findDictionaries(value) { dictionary in
             rendererKeys.contains { dictionary[$0] != nil }
         }
-        return renderers.compactMap { wrapper in
-            guard let key = rendererKeys.first(where: { wrapper[$0] != nil }),
-                  let renderer = wrapper[key] as? [String: Any] else { return nil }
-            return parse(renderer, key: key)
+        return renderers.flatMap { wrapper in
+            rendererKeys.compactMap { key in
+                guard let renderer = wrapper[key] as? [String: Any] else { return nil }
+                return parse(renderer, key: key)
+            }
         }
     }
 
@@ -288,7 +289,7 @@ enum YouTubeMusicResponseParser {
         }
         let cleaned = metadata
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0 != title && !isDuration($0) && !$0.localizedCaseInsensitiveContains("explicit") }
+            .filter { !$0.isEmpty && $0 != title && !isDuration($0) && !isRendererToken($0) && !$0.localizedCaseInsensitiveContains("explicit") }
         return uniqueStrings(cleaned).prefix(4).joined(separator: " · ")
     }
 
@@ -304,7 +305,7 @@ enum YouTubeMusicResponseParser {
         let metadata = key == "musicResponsiveListItemRenderer"
             ? ((renderer["flexColumns"] as? [[String: Any]] ?? []).dropFirst().flatMap(collectText))
             : collectText(renderer["subtitle"])
-        return metadata.first { !$0.isEmpty && !isDuration($0) && !isMetadataLabel($0) }
+        return metadata.first { !$0.isEmpty && !isDuration($0) && !isMetadataLabel($0) && !isRendererToken($0) }
     }
 
     private static func albumName(renderer: [String: Any], values: [String]) -> String? {
@@ -400,7 +401,10 @@ enum YouTubeMusicResponseParser {
             if let dictionary = node as? [String: Any] {
                 if let string = dictionary["text"] as? String, !string.isEmpty { output.append(string) }
                 if let simple = dictionary["simpleText"] as? String, !simple.isEmpty { output.append(simple) }
-                for key in dictionary.keys.sorted() where key != "text" && key != "simpleText" {
+                for key in dictionary.keys.sorted() where key != "simpleText" {
+                    // A plain-string "text" was already appended above; a
+                    // structured "text" (runs) still needs to be visited.
+                    if key == "text", dictionary[key] is String { continue }
                     if let child = dictionary[key] { visit(child) }
                 }
             } else if let array = node as? [Any] {
@@ -422,6 +426,12 @@ enum YouTubeMusicResponseParser {
     }
 
     private static func isDuration(_ value: String) -> Bool { parseDuration(value) != nil }
+
+    /// Renderer/page-type enum tokens (e.g. MUSIC_PAGE_TYPE_ARTIST) leak into
+    /// text runs on some browse responses; they are not display text.
+    private static func isRendererToken(_ value: String) -> Bool {
+        value.hasPrefix("MUSIC_")
+    }
 
     private static func isMetadataLabel(_ value: String) -> Bool {
         let lower = value.lowercased()
