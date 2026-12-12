@@ -97,43 +97,41 @@ struct CadenceSearchAndPlayIntent: AppIntent {
 
 struct CadenceAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        [
             AppShortcut(
                 intent: CadencePlayPauseIntent(),
                 phrases: ["Play or pause in \(.applicationName)"],
                 shortTitle: "Play or Pause",
                 systemImageName: "playpause"
-            ),
+            )
             AppShortcut(
                 intent: CadenceNextTrackIntent(),
                 phrases: ["Skip to the next track in \(.applicationName)"],
                 shortTitle: "Next Track",
                 systemImageName: "forward.fill"
-            ),
+            )
             AppShortcut(
                 intent: CadencePreviousTrackIntent(),
                 phrases: ["Go to the previous track in \(.applicationName)"],
                 shortTitle: "Previous Track",
                 systemImageName: "backward.fill"
-            ),
+            )
             AppShortcut(
                 intent: CadenceLikeCurrentTrackIntent(),
                 phrases: ["Love the current track in \(.applicationName)"],
                 shortTitle: "Love Track",
                 systemImageName: "heart"
-            ),
+            )
             AppShortcut(
                 intent: CadencePlayPlaylistIntent(),
                 phrases: ["Play \(\.$playlistName) in \(.applicationName)"],
                 shortTitle: "Play Playlist",
                 systemImageName: "music.note.list"
-            ),
+            )
             AppShortcut(
                 intent: CadenceSearchAndPlayIntent(),
                 phrases: ["Search for \(\.$query) in \(.applicationName)"],
                 shortTitle: "Search and Play",
                 systemImageName: "magnifyingglass"
             )
-        ]
     }
 }

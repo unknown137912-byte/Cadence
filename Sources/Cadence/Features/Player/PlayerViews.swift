@@ -5,7 +5,6 @@ import SwiftUI
 struct MiniPlayerView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.cadencePalette) private var palette
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
@@ -24,7 +23,7 @@ struct MiniPlayerView: View {
 
                 HStack(spacing: 14) {
                     Button {
-                        openWindow(id: "nowPlaying")
+                        appModel.showNowPlaying()
                     } label: {
                         HStack(spacing: 11) {
                             ArtworkView(item: item, size: 46, cornerRadius: 12)
@@ -42,7 +41,7 @@ struct MiniPlayerView: View {
                         .frame(minWidth: 205, maxWidth: 330, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open Now Playing for \(item.title)")
+                    .accessibilityLabel("Expand Now Playing for \(item.title)")
 
                     if appModel.playback.isPlaying {
                         EqualizerBars(isPlaying: true, color: Color(palette: palette.accent))
@@ -105,16 +104,17 @@ struct MiniPlayerView: View {
                     .accessibilityLabel("Open lyrics")
 
                     Button {
-                        openWindow(id: "nowPlaying")
+                        appModel.showNowPlaying()
                     } label: {
-                        Label("Full screen", systemImage: "arrow.up.right.and.arrow.down.left")
+                        Label("Expand", systemImage: "chevron.up")
                             .labelStyle(.iconOnly)
                             .foregroundStyle(Color.cadenceInk)
                             .frame(width: 36, height: 36)
                             .background(Color.primary.opacity(0.09), in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open full-screen Now Playing")
+                    .help("Expand Now Playing")
+                    .accessibilityLabel("Expand Now Playing in this window")
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 11)
@@ -145,7 +145,7 @@ struct MiniPlayerView: View {
             .padding(.horizontal, 18)
             .frame(maxWidth: .infinity)
             .padding(.bottom, 14)
-            .onDrop(of: [.plainText]) { providers in
+            .onDrop(of: [.plainText], isTargeted: nil) { providers in
                 for provider in providers {
                     _ = provider.loadDataRepresentation(forTypeIdentifier: "public.plain-text") { data, _ in
                         guard let string = String(data: data ?? Data(), encoding: .utf8),
@@ -163,7 +163,6 @@ struct MiniPlayerView: View {
 // MARK: - Now Playing (full-window gradient, one set of controls)
 
 struct NowPlayingView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var appModel
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
@@ -173,6 +172,10 @@ struct NowPlayingView: View {
 
     var body: some View {
         ZStack {
+            // Opaque backing: this view now expands inline inside the main
+            // window, so the semi-transparent gradient below must not let
+            // the page behind it bleed through.
+            Color.cadenceCanvas.ignoresSafeArea()
             // Animated gradient from artwork palette.
             LinearGradient(
                 colors: [
@@ -188,30 +191,48 @@ struct NowPlayingView: View {
 
             if let item {
                 ScrollView {
-                    VStack(spacing: 28) {
+                    VStack(spacing: 22) {
                         HStack {
+                            Button { appModel.hideNowPlaying() } label: {
+                                Image(systemName: "chevron.down")
+                                    .font(.headline.weight(.semibold))
+                                    .frame(width: 34, height: 34)
+                                    .background(Color.primary.opacity(0.10), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Collapse to mini-player")
+                            .accessibilityLabel("Collapse Now Playing to mini-player")
                             Text("NOW PLAYING")
                                 .font(.caption.weight(.bold))
                                 .tracking(1.2)
                                 .foregroundStyle(Color.cadenceMutedInk)
                             Spacer()
-                            Button { dismiss() } label: {
+                            Button { appModel.hideNowPlaying() } label: {
                                 Image(systemName: "xmark")
                                     .font(.headline)
                                     .frame(width: 34, height: 34)
                                     .background(Color.primary.opacity(0.10), in: Circle())
                             }
                             .buttonStyle(.plain)
+                            .help("Close Now Playing")
                             .accessibilityLabel("Close Now Playing")
                         }
 
                         // The live music.youtube.com page is hosted once in the
                         // hidden root player; this view never shows the web page
                         // in a cropped frame. One set of Cadence controls only.
-                        ArtworkView(item: item, size: 360, cornerRadius: 28)
-                            .shadow(color: .black.opacity(0.30), radius: 30, y: 18)
-                            .scaleEffect(appModel.playback.isPlaying && !reduceMotion ? 1.02 : 1.0)
-                            .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: appModel.playback.isPlaying)
+                        if appModel.isLyricsInNowPlayingVisible {
+                            LyricsView(item: appModel.lyricsItem ?? item, isEmbedded: true)
+                                .frame(maxWidth: 680)
+                                .frame(height: 340)
+                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                        } else {
+                            ArtworkView(item: item, size: 300, cornerRadius: 24)
+                                .shadow(color: .black.opacity(0.30), radius: 30, y: 18)
+                                .scaleEffect(appModel.playback.isPlaying && !reduceMotion ? 1.02 : 1.0)
+                                .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: appModel.playback.isPlaying)
+                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                        }
 
                         if appModel.playback.isWebsitePlayback {
                             Label("Playing via the official YouTube Music player", systemImage: "play.rectangle.fill")
@@ -306,8 +327,12 @@ struct NowPlayingView: View {
                         }
 
                         HStack(spacing: 10) {
-                            Button { appModel.showLyrics(for: item) } label: { Label("Lyrics", systemImage: "text.quote") }
-                                .buttonStyle(.bordered)
+                            Button { appModel.toggleLyrics(for: item) } label: {
+                                Label(appModel.isLyricsInNowPlayingVisible ? "Hide lyrics" : "Lyrics", systemImage: "text.quote")
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(appModel.isLyricsInNowPlayingVisible ? Color(palette: palette.accent) : Color.cadenceInk)
+                            .accessibilityLabel(appModel.isLyricsInNowPlayingVisible ? "Hide lyrics" : "Show lyrics")
                             Button { appModel.presentedSheet = .queue } label: { Label("Up Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                                 .buttonStyle(.bordered)
                             Menu {
@@ -350,11 +375,19 @@ struct NowPlayingView: View {
                     .frame(maxWidth: 680)
                     .padding(30)
                 }
+            } else if appModel.isLyricsInNowPlayingVisible, let lyricsItem = appModel.lyricsItem {
+                ScrollView {
+                    LyricsView(item: lyricsItem, isEmbedded: true)
+                        .frame(maxWidth: 680)
+                        .frame(height: 420)
+                        .padding(30)
+                }
             } else {
                 EmptyState(symbolName: "music.note", title: "Nothing is playing", message: "Choose a track from Home or Search to begin.")
             }
         }
-        .frame(minWidth: 640, minHeight: 740)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeInOut(duration: 0.25), value: appModel.isLyricsInNowPlayingVisible)
     }
 }
 

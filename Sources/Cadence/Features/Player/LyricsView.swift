@@ -2,7 +2,11 @@ import SwiftUI
 
 struct LyricsView: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(\.dismiss) private var dismiss
     let item: MediaItem
+    /// Embedded in the expanded Now Playing player (Apple Music style)
+    /// instead of standing alone as a sheet/page.
+    var isEmbedded: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,15 +36,37 @@ struct LyricsView: View {
                 .buttonStyle(.bordered)
                 .disabled(appModel.lyricsDocument.lines.isEmpty)
                 .accessibilityLabel("Copy lyrics snippet")
+                Button(action: closeLyrics) {
+                    Image(systemName: "xmark")
+                        .font(.headline.weight(.semibold))
+                        .frame(width: 32, height: 32)
+                        .background(Color.primary.opacity(0.09), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help(isEmbedded ? "Hide lyrics" : "Close lyrics")
+                .accessibilityLabel(isEmbedded ? "Hide lyrics" : "Close lyrics")
+                .keyboardShortcut(.cancelAction)
             }
             .padding(20)
             Divider().overlay(Color.primary.opacity(0.08))
             content
         }
-        .frame(minWidth: 420, minHeight: 520)
-        .background(Color.cadenceCanvas)
+        .frame(minWidth: isEmbedded ? 0 : 420, minHeight: isEmbedded ? 0 : 520)
+        .background(isEmbedded ? Color.clear : Color.cadenceCanvas)
         .navigationTitle("Lyrics")
         .task(id: item.stableID) { appModel.loadLyrics(for: item) }
+    }
+
+    private func closeLyrics() {
+        if isEmbedded {
+            appModel.closeLyrics()
+        } else if case .lyrics = appModel.presentedSheet {
+            appModel.presentedSheet = nil
+        } else if case .lyrics = appModel.navigationPath.last {
+            appModel.closeLyrics()
+        } else {
+            dismiss()
+        }
     }
 
     @ViewBuilder

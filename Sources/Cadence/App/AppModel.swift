@@ -16,6 +16,14 @@ final class AppModel {
     var selectedSection: AppSection? = .home
     var navigationPath = [AppRoute]()
     var presentedSheet: AppSheet?
+    /// Now Playing expands inline inside the main window (like Apple Music),
+    /// it never opens a separate window.
+    var isNowPlayingExpanded: Bool = false
+    /// Lyrics shown as a pane inside the expanded Now Playing player.
+    var isLyricsInNowPlayingVisible: Bool = false
+    /// Track whose lyrics are loaded/shown (may differ from the playing track
+    /// when opened from a track's context menu).
+    var lyricsItem: MediaItem?
 
     var homeSections: [MediaSection] = []
     var homePhase: ContentPhase = .idle
@@ -748,9 +756,50 @@ final class AppModel {
         }
     }
 
+    func showNowPlaying() {
+        isNowPlayingExpanded = true
+    }
+
+    func hideNowPlaying() {
+        isNowPlayingExpanded = false
+        isLyricsInNowPlayingVisible = false
+    }
+
+    func toggleNowPlaying() {
+        if isNowPlayingExpanded { hideNowPlaying() } else { showNowPlaying() }
+    }
+
+    /// Lyrics open inline in the expanded Now Playing player (Apple Music
+    /// style), never as a modal sheet/window without a close affordance.
     func showLyrics(for item: MediaItem) {
-        presentedSheet = .lyrics(item)
+        lyricsItem = item
         loadLyrics(for: item)
+        if case .lyrics = presentedSheet { presentedSheet = nil }
+        isNowPlayingExpanded = true
+        isLyricsInNowPlayingVisible = true
+    }
+
+    func toggleLyrics(for item: MediaItem) {
+        if isLyricsInNowPlayingVisible, lyricsItem?.stableID == item.stableID {
+            closeLyrics()
+        } else {
+            showLyrics(for: item)
+        }
+    }
+
+    /// Closes the lyrics pane (inline player first, then legacy sheet/route).
+    func closeLyrics() {
+        if isLyricsInNowPlayingVisible {
+            isLyricsInNowPlayingVisible = false
+            return
+        }
+        if case .lyrics = presentedSheet {
+            presentedSheet = nil
+            return
+        }
+        if let last = navigationPath.last, case .lyrics = last {
+            _ = navigationPath.popLast()
+        }
     }
 
     func persistPlaybackState() {

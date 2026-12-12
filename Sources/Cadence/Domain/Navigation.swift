@@ -38,7 +38,6 @@ enum AppRoute: Hashable {
 }
 
 enum AppSheet: Identifiable {
-    case nowPlaying
     case queue
     case createPlaylist
     case createSmartPlaylist
@@ -48,7 +47,6 @@ enum AppSheet: Identifiable {
 
     var id: String {
         switch self {
-        case .nowPlaying: "now-playing"
         case .queue: "queue"
         case .createPlaylist: "create-playlist"
         case .createSmartPlaylist: "create-smart-playlist"

@@ -128,7 +128,7 @@ struct LibraryView: View {
             Task { await appModel.importM3U(text) }
         }
         .fileImporter(isPresented: $showBackupImport, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
-            guard case .success(let url) = result else { return }
+            guard case .success(let urls) = result, let url = urls.first else { return }
             let accessGranted = url.startAccessingSecurityScopedResource()
             defer { if accessGranted { url.stopAccessingSecurityScopedResource() } }
             do {
@@ -366,25 +366,7 @@ private struct PlaylistCollectionView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 16) {
                         ForEach(folders[folder] ?? []) { playlist in
                             NavigationLink(value: AppRoute.playlist(playlist.id)) {
-                                SurfaceCard {
-                                    VStack(alignment: .leading, spacing: 14) {
-                                        PlaylistCoverView(playlist: playlist)
-                                        Text(playlist.name)
-                                            .font(.headline)
-                                            .foregroundStyle(Color.cadenceInk)
-                                            .lineLimit(1)
-                                        Text(playlist.isSmart ? "Smart · \(playlist.tracks.count) songs" : "\(playlist.tracks.count) \(playlist.tracks.count == 1 ? "song" : "songs")")
-                                            .font(.subheadline)
-                                            .foregroundStyle(Color.cadenceMutedInk)
-                                        if let description = playlist.playlistDescription, !description.isEmpty {
-                                            Text(description)
-                                                .font(.caption)
-                                                .foregroundStyle(Color.cadenceMutedInk)
-                                                .lineLimit(2)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
+                                PlaylistCardView(playlist: playlist)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -405,7 +387,7 @@ private struct PlaylistCollectionView: View {
                                 } label: { Label("Set folder…", systemImage: "folder") }
                                 Button(role: .destructive) { appModel.library.deletePlaylist(id: playlist.id) } label: { Label("Delete playlist", systemImage: "trash") }
                             }
-                            .onDrop(of: [.plainText]) { providers in
+                            .onDrop(of: [.plainText], isTargeted: nil) { providers in
                                 for provider in providers {
                                     _ = provider.loadDataRepresentation(forTypeIdentifier: "public.plain-text") { data, _ in
                                         guard let string = String(data: data ?? Data(), encoding: .utf8),
@@ -448,6 +430,38 @@ private struct PlaylistCollectionView: View {
                     .background(Color.cadenceCanvas)
                 }
             }
+        }
+    }
+}
+
+private struct PlaylistCardView: View {
+    let playlist: LocalPlaylist
+
+    private var subtitle: String {
+        let count = playlist.tracks.count
+        if playlist.isSmart { return "Smart · \(count) songs" }
+        return "\(count) \(count == 1 ? "song" : "songs")"
+    }
+
+    var body: some View {
+        SurfaceCard {
+            VStack(alignment: .leading, spacing: 14) {
+                PlaylistCoverView(playlist: playlist)
+                Text(playlist.name)
+                    .font(.headline)
+                    .foregroundStyle(Color.cadenceInk)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.cadenceMutedInk)
+                if let description = playlist.playlistDescription, !description.isEmpty {
+                    Text(description)
+                        .font(.caption)
+                        .foregroundStyle(Color.cadenceMutedInk)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

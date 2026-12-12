@@ -51,8 +51,10 @@ struct SettingsView: View {
         .onChange(of: appModel.settings.settings.mediaKeysEnabled) { _, enabled in
             appModel.systemMediaControls.setEnabled(enabled)
         }
-        .environment(\.accessibilityReduceMotion, systemReduceMotion || appModel.settings.settings.reduceMotion)
-        .environment(\.accessibilityReduceTransparency, systemReduceTransparency || appModel.settings.settings.reduceTransparency)
+        // NOTE(local macOS 27 SDK): accessibilityReduceMotion/Transparency are
+        // get-only EnvironmentValues, so they cannot be overridden via
+        // .environment(_:_:). System values still apply; app toggles are read
+        // directly via appModel.settings where needed.
     }
 
     private var accountCard: some View {

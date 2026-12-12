@@ -35,7 +35,7 @@ enum Sharing {
     /// Presents the native macOS share picker anchored to `view`.
     static func presentSharePicker(for item: MediaItem, from view: NSView) {
         let picker = NSSharingServicePicker(items: shareItems(for: item))
-        picker.show(relativeTo: view.bounds, preferredEdge: .minY)
+        picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
     }
 
     static func shareItems(for item: MediaItem) -> [Any] {

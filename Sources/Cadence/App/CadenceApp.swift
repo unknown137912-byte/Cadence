@@ -38,7 +38,7 @@ struct CadenceApp: App {
                 }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .disabled(appModel.playback.currentItem == nil)
-                Button("Show Now Playing") { appModel.presentedSheet = .nowPlaying }
+                Button(appModel.isNowPlayingExpanded ? "Hide Now Playing" : "Show Now Playing") { appModel.toggleNowPlaying() }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
                     .disabled(appModel.playback.currentItem == nil)
                 Button("Show Queue") { appModel.presentedSheet = .queue }
@@ -77,12 +77,8 @@ struct CadenceApp: App {
             }
         }
 
-        WindowGroup("Now Playing", id: "nowPlaying") {
-            NowPlayingView()
-                .environment(appModel)
-        }
-        .defaultSize(width: 1_000, height: 860)
-        .windowStyle(.hiddenTitleBar)
+        // No separate Now Playing window: it expands inline in the main
+        // window (see CadenceRootView), like Apple Music on the Mac.
 
         MenuBarExtra("Cadence", systemImage: "waveform") {
             MenuBarControlsView()
@@ -133,11 +129,14 @@ private struct MenuBarControlsView: View {
                         .disabled(!appModel.playback.hasNext)
                         .accessibilityLabel("Next track")
                     Spacer()
-                    Button("Now Playing") { openWindow(id: "nowPlaying") }
+                    Button("Now Playing") {
+                        openWindow(id: "main")
+                        appModel.showNowPlaying()
+                    }
                 }
 
                 ProgressView(value: appModel.playback.progress)
-                    .tint(Color(appModel: appModel))
+                    .tint(Color(palette: appModel.effectivePalette.accent))
                     .accessibilityLabel("Playback progress")
 
                 Menu("Up Next") {
@@ -173,8 +172,3 @@ private struct MenuBarControlsView: View {
     }
 }
 
-private extension Color {
-    init(appModel: AppModel) {
-        self.init(palette: appModel.effectivePalette.accent)
-    }
-}

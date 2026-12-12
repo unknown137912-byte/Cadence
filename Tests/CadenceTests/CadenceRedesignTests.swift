@@ -47,10 +47,16 @@ final class CadenceRedesignTests: XCTestCase {
             XCTFail("Could not create a small artwork bitmap")
             return
         }
-        bitmap.setColor(.red, atX: 0, y: 0)
-        bitmap.setColor(.red, atX: 1, y: 0)
-        bitmap.setColor(.orange, atX: 0, y: 1)
-        bitmap.setColor(.black, atX: 1, y: 1)
+        // Write RGBA bytes directly: NSBitmapImageRep.setColor is a no-op for
+        // this bitmap on newer macOS (the buffer stays all-zero/transparent).
+        if let pointer = bitmap.bitmapData {
+            let bytes = UnsafeMutableRawBufferPointer(start: pointer, count: 16)
+            let pixels: [[UInt8]] = [
+                [255, 0, 0, 255], [255, 0, 0, 255],      // red, red
+                [255, 165, 0, 255], [0, 0, 0, 255]       // orange, black
+            ]
+            for index in 0..<16 { bytes[index] = pixels[index / 4][index % 4] }
+        }
         guard let data = bitmap.representation(using: .png, properties: [:]) else {
             XCTFail("Could not encode test artwork")
             return
@@ -126,7 +132,7 @@ final class CadenceRedesignTests: XCTestCase {
         let queue = MixEngine.radioQueue(seed: seed, related: [related, nonTrack], candidates: [duplicate, extra], limit: 2)
 
         XCTAssertEqual(queue.first?.stableID, seed.stableID)
-        XCTAssertEqual(queue.map(\.stableID), ["seed", "related"])
+        XCTAssertEqual(queue.map(\.stableID), [seed.stableID, related.stableID])
     }
 
     func testSmartPlaylistRulesMatchRatingPlaysAndAddedDate() {
@@ -243,8 +249,8 @@ final class CadenceRedesignTests: XCTestCase {
         playback.play(first, in: [first, second])
         playback.playNext(inserted)
 
-        XCTAssertEqual(playback.queue.map(\.stableID), ["first", "inserted", "second"])
-        XCTAssertEqual(playback.currentItem?.stableID, "first")
+        XCTAssertEqual(playback.queue.map(\.stableID), [first.stableID, inserted.stableID, second.stableID])
+        XCTAssertEqual(playback.currentItem?.stableID, first.stableID)
     }
 
     @MainActor

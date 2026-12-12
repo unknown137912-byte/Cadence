@@ -97,6 +97,15 @@ struct CadenceRootView: View {
             }
             .tint(Color(palette: palette.accent))
 
+            // Expanded Now Playing lives inline in this window (Apple Music
+            // style): it covers the content area, and collapses back to the
+            // mini-player instead of opening a separate window.
+            if appModel.isNowPlayingExpanded {
+                NowPlayingView()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(1)
+            }
+
             // One hidden root WebKit host owns the YouTube Music session.
             // Do not embed the live website in Now Playing or another cropped view.
             if appModel.playback.isWebsitePlayback {
@@ -119,17 +128,20 @@ struct CadenceRootView: View {
             }
         }
         .environment(\.cadencePalette, palette)
-        .environment(\.accessibilityReduceMotion, systemReduceMotion || appModel.settings.settings.reduceMotion)
-        .environment(\.accessibilityReduceTransparency, systemReduceTransparency || appModel.settings.settings.reduceTransparency)
+        // accessibilityReduceMotion/Transparency are get-only in the macOS 27 SDK
+        // and cannot be overridden via .environment(_:_:); see SettingsView.
         .preferredColorScheme(colorScheme)
+        .animation(.easeInOut(duration: 0.28), value: appModel.isNowPlayingExpanded)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            MiniPlayerView()
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+            // The expanded player has its own controls, so the mini-player
+            // bar is hidden (not duplicated) while it is open.
+            if !appModel.isNowPlayingExpanded {
+                MiniPlayerView()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .sheet(item: $appModel.presentedSheet) { sheet in
             switch sheet {
-            case .nowPlaying:
-                NowPlayingView()
             case .queue:
                 QueueView()
             case .createPlaylist:
@@ -344,7 +356,7 @@ private struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open playlist \(playlist.name)")
-        .onDrop(of: [UTType.plainText]) { providers in
+        .onDrop(of: [UTType.plainText], isTargeted: nil) { providers in
             for provider in providers {
                 _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.plainText.identifier) { data, _ in
                     guard let stableID = String(data: data ?? Data(), encoding: .utf8),

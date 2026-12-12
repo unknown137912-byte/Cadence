@@ -285,7 +285,10 @@ final class PlaybackController {
         }
         let insertAt = min((currentIndex ?? -1) + 1, queue.count)
         queue.insert(item, at: insertAt)
-        if isShuffled { queueBeforeShuffle?.insert(item, at: min(insertAt, queueBeforeShuffle?.count ?? 0)) }
+        if isShuffled, var beforeShuffle = queueBeforeShuffle {
+            beforeShuffle.insert(item, at: min(insertAt, beforeShuffle.count))
+            queueBeforeShuffle = beforeShuffle
+        }
     }
 
     /// Inserts two positions after current ("play soon").
@@ -298,7 +301,10 @@ final class PlaybackController {
         }
         let insertAt = min((currentIndex ?? -1) + 2, queue.count)
         queue.insert(item, at: insertAt)
-        if isShuffled { queueBeforeShuffle?.insert(item, at: min(insertAt, queueBeforeShuffle?.count ?? 0)) }
+        if isShuffled, var beforeShuffle = queueBeforeShuffle {
+            beforeShuffle.insert(item, at: min(insertAt, beforeShuffle.count))
+            queueBeforeShuffle = beforeShuffle
+        }
     }
 
     /// Applies smart shuffle (interleaved favorites/recent/discovery) to

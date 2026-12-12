@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import CoreImage
 import Foundation
+import ImageIO
 import SwiftUI
 
 // MARK: - Design tokens
@@ -187,9 +188,19 @@ enum PaletteExtractor {
     /// RGBA buffer with Core Image/Core Graphics, then sampled into a small
     /// quantized histogram. Callers run this work off the main actor.
     static func extract(from data: Data) -> AlbumPalette? {
-        guard let image = CIImage(data: data), !image.extent.isEmpty else { return nil }
-        let context = CIContext(options: [.cacheIntermediates: false])
-        guard let cgImage = context.createCGImage(image, from: image.extent) else { return nil }
+        // Prefer ImageIO decoding: CIImage(data:) can fail on images without an
+        // embedded colour profile (colorspace -1 on newer macOS), whereas
+        // CGImageSource always yields a drawable CGImage.
+        let cgImage: CGImage
+        if let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+            cgImage = decoded
+        } else if let image = CIImage(data: data), !image.extent.isEmpty,
+                  let rendered = CIContext(options: [.cacheIntermediates: false]).createCGImage(image, from: image.extent) {
+            cgImage = rendered
+        } else {
+            return nil
+        }
 
         let target = 32
         var pixels = [UInt8](repeating: 0, count: target * target * 4)
