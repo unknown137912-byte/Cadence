@@ -1,0 +1,79 @@
+name: Signed macOS release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  macos-release:
+    name: Build, sign, notarize and attach Cadence
+    runs-on: macos-14
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: swift test --parallel
+
+      - name: Configure signing and notarization
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          required=(APPLE_CERTIFICATE_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID)
+          for name in "${required[@]}"; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing required GitHub Actions secret: $name" >&2
+              exit 1
+            fi
+          done
+          KEYCHAIN_PATH="$RUNNER_TEMP/cadence-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "$KEYCHAIN_PASSWORD" > "$RUNNER_TEMP/keychain-password"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          xcrun notarytool store-credentials cadence-notary \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD"
+          echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Package signed app
+        env:
+          CADENCE_VERSION: ${{ github.event.release.tag_name }}
+          CADENCE_BUILD_NUMBER: ${{ github.run_number }}
+          CADENCE_OUTPUT_DIR: ${{ runner.temp }}/cadence-output
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          CADENCE_VERSION="${CADENCE_VERSION#v}" Scripts/package-macos-app.sh
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$CADENCE_OUTPUT_DIR/Cadence.app" \
+            "$CADENCE_OUTPUT_DIR/Cadence-macOS.zip"
+          xcrun notarytool submit "$CADENCE_OUTPUT_DIR/Cadence-macOS.zip" \
+            --keychain-profile cadence-notary --wait
+          xcrun stapler staple "$CADENCE_OUTPUT_DIR/Cadence.app"
+          spctl --assess --type execute --verbose=2 "$CADENCE_OUTPUT_DIR/Cadence.app"
+          rm "$CADENCE_OUTPUT_DIR/Cadence-macOS.zip"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$CADENCE_OUTPUT_DIR/Cadence.app" \
+            "$CADENCE_OUTPUT_DIR/Cadence-macOS.zip"
+
+      - name: Attach notarized app archive to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          CADENCE_OUTPUT_DIR: ${{ runner.temp }}/cadence-output
+        run: gh release upload "$RELEASE_TAG" "$CADENCE_OUTPUT_DIR/Cadence-macOS.zip" --clobber

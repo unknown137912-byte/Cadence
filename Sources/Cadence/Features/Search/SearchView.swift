@@ -12,7 +12,7 @@ struct SearchView: View {
                     Text("Search")
                         .font(.largeTitle.bold())
                         .foregroundStyle(Color.cadenceInk)
-                    Text("Search tracks, albums, artists and playlists.")
+                    Text("Search Apple's live catalog for tracks, albums and artists.")
                         .foregroundStyle(Color.cadenceMutedInk)
 
                     HStack(spacing: 10) {

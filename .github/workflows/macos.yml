@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build and test Cadence
+    name: Build, test, and package Cadence
     runs-on: macos-14
     steps:
       - name: Check out source
@@ -19,7 +19,17 @@ jobs:
         run: swift --version
 
       - name: Build release executable
-        run: swift build --configuration release
+        run: swift build --configuration release --product Cadence
 
-      - name: Run foundation tests
+      - name: Run tests
         run: swift test --parallel
+
+      - name: Smoke-test app bundling
+        env:
+          CADENCE_VERSION: 0.1.0
+          CADENCE_BUILD_NUMBER: ${{ github.run_number }}
+          CADENCE_OUTPUT_DIR: ${{ runner.temp }}/cadence-package
+        run: |
+          Scripts/package-macos-app.sh
+          plutil -lint "$CADENCE_OUTPUT_DIR/Cadence.app/Contents/Info.plist"
+          codesign --verify --deep --strict "$CADENCE_OUTPUT_DIR/Cadence.app"

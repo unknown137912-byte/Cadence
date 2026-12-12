@@ -33,18 +33,26 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
 enum AppRoute: Hashable {
     case media(MediaItem)
     case playlist(LocalPlaylist.ID)
+    case lyrics(MediaItem)
+    case auth
 }
 
 enum AppSheet: Identifiable {
     case nowPlaying
     case queue
     case createPlaylist
+    case lyrics(MediaItem)
+    case auth
+    case downloadOptions(MediaItem)
 
     var id: String {
         switch self {
         case .nowPlaying: "now-playing"
         case .queue: "queue"
         case .createPlaylist: "create-playlist"
+        case .lyrics(let item): "lyrics-\(item.stableID)"
+        case .auth: "auth"
+        case .downloadOptions(let item): "download-\(item.stableID)"
         }
     }
 }

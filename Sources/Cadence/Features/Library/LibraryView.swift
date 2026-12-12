@@ -5,6 +5,7 @@ struct LibraryView: View {
         case liked = "Liked Songs"
         case playlists = "Playlists"
         case history = "History"
+        case youtubeMusic = "YouTube Music"
 
         var id: Self { self }
     }
@@ -57,6 +58,8 @@ struct LibraryView: View {
                         emptyTitle: "Your listening history is empty",
                         emptyMessage: "Music you play in Cadence will appear here."
                     )
+                case .youtubeMusic:
+                    YouTubeMusicLibraryCollectionView()
                 }
             }
             .frame(maxWidth: 980, alignment: .leading)
@@ -65,6 +68,75 @@ struct LibraryView: View {
             .padding(.bottom, 42)
         }
         .navigationTitle("Library")
+        .onChange(of: tab) { _, selectedTab in
+            if selectedTab == .youtubeMusic { appModel.loadYouTubeMusicLibrary() }
+        }
+    }
+}
+
+private struct YouTubeMusicLibraryCollectionView: View {
+    @Environment(AppModel.self) private var appModel
+
+    var body: some View {
+        Group {
+            if appModel.authentication.state.session?.method != .cookies {
+                EmptyState(
+                    symbolName: "person.crop.circle.badge.checkmark",
+                    title: "Connect YouTube Music",
+                    message: "Sign in to browse your YouTube Music library alongside Cadence's local library.",
+                    actionTitle: "Sign in",
+                    action: { appModel.presentedSheet = .auth }
+                )
+                .padding(.top, 22)
+            } else {
+                switch appModel.youtubeLibraryPhase {
+                case .idle:
+                    EmptyState(
+                        symbolName: "music.note.list",
+                        title: "Your YouTube Music library",
+                        message: "Load saved songs and playlists from your account.",
+                        actionTitle: "Load library",
+                        action: { appModel.loadYouTubeMusicLibrary() }
+                    )
+                    .padding(.top, 22)
+                case .loading:
+                    ProgressView("Loading your YouTube Music library…")
+                        .frame(maxWidth: .infinity, minHeight: 150)
+                case .loaded:
+                    TrackCollectionView(
+                        items: appModel.youtubeLibraryItems,
+                        emptySymbol: "music.note.list",
+                        emptyTitle: "No saved items found",
+                        emptyMessage: "Your YouTube Music library did not return any saved songs or playlists."
+                    )
+                case .empty:
+                    EmptyState(
+                        symbolName: "music.note.list",
+                        title: "Your YouTube Music library is empty",
+                        message: "Save songs or playlists on YouTube Music and they will appear here.",
+                        actionTitle: "Refresh",
+                        action: {
+                            appModel.youtubeLibraryPhase = .idle
+                            appModel.loadYouTubeMusicLibrary()
+                        }
+                    )
+                    .padding(.top, 22)
+                case .failed(let error):
+                    EmptyState(
+                        symbolName: "exclamationmark.triangle",
+                        title: "Could not load YouTube Music library",
+                        message: error,
+                        actionTitle: "Try again",
+                        action: {
+                            appModel.youtubeLibraryPhase = .idle
+                            appModel.loadYouTubeMusicLibrary()
+                        }
+                    )
+                    .padding(.top, 22)
+                }
+            }
+        }
+        .onAppear { appModel.loadYouTubeMusicLibrary() }
     }
 }
 

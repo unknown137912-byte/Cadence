@@ -6,7 +6,7 @@ struct HomeView: View {
     private var firstPlayableItem: MediaItem? {
         appModel.homeSections
             .flatMap(\.items)
-            .first(where: { $0.kind == .track })
+            .first(where: { $0.isPlayableTrack })
     }
 
     var body: some View {
@@ -128,8 +128,10 @@ private struct HomeSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SectionHeading(title: section.title, subtitle: section.subtitle, actionTitle: "See all") {
-                appModel.showMessage("Full collection view is next in the catalog integration slice")
+            SectionHeading(title: section.title, subtitle: section.subtitle, actionTitle: "Search more") {
+                appModel.selectedSection = .search
+                appModel.searchQuery = section.title
+                appModel.updateSearch(for: section.title)
             }
 
             ScrollView(.horizontal) {
@@ -138,7 +140,10 @@ private struct HomeSectionView: View {
                         MediaCard(
                             item: item,
                             onOpen: { appModel.showMedia(item) },
-                            onPlay: { appModel.play(item, queue: section.items.filter { $0.kind == .track }) }
+                            onPlay: {
+                                let tracks = section.items.filter(\.isPlayableTrack)
+                                appModel.play(item, queue: tracks.contains(item) ? tracks : [item] + tracks)
+                            }
                         )
                     }
                 }
