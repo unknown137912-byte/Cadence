@@ -294,12 +294,44 @@ struct LocalPlaylist: Identifiable, Hashable, Codable, Sendable {
     var name: String
     var tracks: [MediaItem]
     let createdAt: Date
+    /// Optional user description (Cadence-local only).
+    var playlistDescription: String?
+    /// Optional folder/group name for grouping playlists in the library.
+    var folder: String?
+    /// Smart playlists are recomputed from rules instead of manual tracks.
+    var isSmart: Bool
 
-    init(id: UUID = UUID(), name: String, tracks: [MediaItem] = [], createdAt: Date = .now) {
+    init(
+        id: UUID = UUID(),
+        name: String,
+        tracks: [MediaItem] = [],
+        createdAt: Date = .now,
+        playlistDescription: String? = nil,
+        folder: String? = nil,
+        isSmart: Bool = false
+    ) {
         self.id = id
         self.name = name
         self.tracks = tracks
         self.createdAt = createdAt
+        self.playlistDescription = playlistDescription
+        self.folder = folder
+        self.isSmart = isSmart
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, tracks, createdAt, playlistDescription, folder, isSmart
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        tracks = try container.decodeIfPresent([MediaItem].self, forKey: .tracks) ?? []
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        playlistDescription = try container.decodeIfPresent(String.self, forKey: .playlistDescription)
+        folder = try container.decodeIfPresent(String.self, forKey: .folder)
+        isSmart = try container.decodeIfPresent(Bool.self, forKey: .isSmart) ?? false
     }
 }
 

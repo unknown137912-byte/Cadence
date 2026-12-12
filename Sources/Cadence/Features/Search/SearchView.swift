@@ -10,9 +10,9 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Search")
-                        .font(.largeTitle.bold())
+                        .font(CadenceTheme.pageTitle)
                         .foregroundStyle(Color.cadenceInk)
-                    Text("Search Apple's live catalog for tracks, albums and artists.")
+                    Text("Search YouTube Music for tracks, albums, artists and playlists.")
                         .foregroundStyle(Color.cadenceMutedInk)
 
                     HStack(spacing: 10) {
@@ -24,6 +24,7 @@ struct SearchView: View {
                             .onChange(of: appModel.searchQuery) { _, newValue in
                                 appModel.updateSearch(for: newValue)
                             }
+                            .accessibilityLabel("Search music")
                         if !appModel.searchQuery.isEmpty {
                             Button {
                                 appModel.searchQuery = ""
@@ -41,7 +42,7 @@ struct SearchView: View {
                     .background(Color.cadenceSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
                     }
                 }
 
@@ -61,7 +62,7 @@ struct SearchView: View {
         case .idle:
             SearchSuggestionView()
         case .loading:
-            LoadingState()
+            SkeletonShelf(count: 4)
         case .failed(let message):
             EmptyState(
                 symbolName: "magnifyingglass",
@@ -89,25 +90,52 @@ struct SearchView: View {
 
 private struct SearchSuggestionView: View {
     @Environment(AppModel.self) private var appModel
-    private let suggestions = ["Late Light", "Aster Vale", "Open Water", "Focus"]
+    private let suggestions = ["Chill", "Focus", "Workout", "Party", "Romance", "Indie"]
 
     var body: some View {
-        SurfaceCard {
-            VStack(alignment: .leading, spacing: 14) {
-                Label("Explore in a few words", systemImage: "sparkles")
-                    .font(.headline)
-                    .foregroundStyle(Color.cadenceInk)
-                Text("Search is debounced and cancellable so only the result you asked for is allowed to update the screen.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.cadenceMutedInk)
-                HStack(spacing: 8) {
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button(suggestion) {
-                            appModel.searchQuery = suggestion
-                            appModel.updateSearch(for: suggestion)
+        VStack(alignment: .leading, spacing: 18) {
+            if !appModel.settings.settings.recentSearches.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("Recent searches", systemImage: "clock.arrow.circlepath")
+                            .font(.headline)
+                            .foregroundStyle(Color.cadenceInk)
+                        Spacer()
+                        Button("Clear") { appModel.clearRecentSearches() }
+                            .font(.subheadline)
+                            .foregroundStyle(Color.cadenceAccent)
+                            .buttonStyle(.plain)
+                    }
+                    HStack(spacing: 8) {
+                        ForEach(appModel.settings.settings.recentSearches, id: \.self) { recent in
+                            Button(recent) {
+                                appModel.searchQuery = recent
+                                appModel.updateSearch(for: recent)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(Color.cadenceAccent)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(Color.cadenceAccent)
+                    }
+                }
+            }
+
+            SurfaceCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("Explore in a few words", systemImage: "sparkles")
+                        .font(.headline)
+                        .foregroundStyle(Color.cadenceInk)
+                    Text("Search is debounced and cancellable so only the result you asked for is allowed to update the screen.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.cadenceMutedInk)
+                    HStack(spacing: 8) {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            Button(suggestion) {
+                                appModel.searchQuery = suggestion
+                                appModel.updateSearch(for: suggestion)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(Color.cadenceAccent)
+                        }
                     }
                 }
             }
@@ -120,29 +148,50 @@ private struct SearchResultsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            SearchGroup(title: "Tracks", items: results.tracks)
-            SearchGroup(title: "Albums", items: results.albums)
-            SearchGroup(title: "Artists", items: results.artists)
-            SearchGroup(title: "Playlists", items: results.playlists)
+            SearchGroup(title: "Songs", items: results.tracks, style: .rows)
+            SearchGroup(title: "Albums", items: results.albums, style: .cards)
+            SearchGroup(title: "Artists", items: results.artists, style: .cards)
+            SearchGroup(title: "Playlists", items: results.playlists, style: .cards)
         }
     }
 }
 
 private struct SearchGroup: View {
+    enum Style { case rows, cards }
+
     @Environment(AppModel.self) private var appModel
     let title: String
     let items: [MediaItem]
+    let style: Style
 
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: title, subtitle: nil)
-                SurfaceCard {
-                    VStack(spacing: 0) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            TrackRow(item: item, index: index)
-                            if item.id != items.last?.id {
-                                Divider().overlay(.white.opacity(0.08))
+                if style == .rows {
+                    SurfaceCard {
+                        VStack(spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                                TrackRow(item: item, index: index, queue: items)
+                                if item.id != items.last?.id {
+                                    Divider().overlay(Color.primary.opacity(0.08))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 16) {
+                            ForEach(items) { item in
+                                MediaCard(
+                                    item: item,
+                                    size: item.kind == .artist ? .artist : .standard,
+                                    onOpen: { appModel.showMedia(item) },
+                                    onPlay: {
+                                        let tracks = items.filter(\.isPlayableTrack)
+                                        appModel.play(item, queue: tracks.contains(item) ? tracks : [item] + tracks)
+                                    }
+                                )
                             }
                         }
                     }

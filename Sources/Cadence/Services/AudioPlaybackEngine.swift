@@ -10,10 +10,15 @@ final class AudioPlaybackEngine {
     private var periodicObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
+    private var currentItemGeneration = UUID()
+    private var playbackRate: Float = 1
 
     var onTimeUpdate: ((Double) -> Void)?
+    var onDurationUpdate: ((Double) -> Void)?
     var onEnded: (() -> Void)?
     var onFailure: ((String) -> Void)?
+
+    var hasCurrentItem: Bool { player.currentItem != nil }
 
     init() {
         player.automaticallyWaitsToMinimizeStalling = true
@@ -33,26 +38,58 @@ final class AudioPlaybackEngine {
 
     func play(url: URL, volume: Double) {
         clearCurrentItem()
+        currentItemGeneration = UUID()
+        let generation = currentItemGeneration
         let item = AVPlayerItem(url: url)
         player.replaceCurrentItem(with: item)
         player.volume = Float(min(max(volume, 0), 1))
-        itemObservation = item.observe(\.status, options: [.new]) { item, _ in
-            guard item.status == .failed else { return }
-            let message = item.error?.localizedDescription ?? "The audio stream could not be played."
-            Task { @MainActor [weak self] in self?.onFailure?(message) }
+        itemObservation = item.observe(\.status, options: [.new]) { [weak self, generation] observedItem, _ in
+            switch observedItem.status {
+            case .failed:
+                let message = observedItem.error?.localizedDescription ?? "The audio stream could not be played."
+                Task { @MainActor [weak self, generation] in
+                    guard let self, self.currentItemGeneration == generation else { return }
+                    self.onFailure?(message)
+                }
+            case .readyToPlay:
+                let duration = observedItem.duration.seconds
+                guard duration.isFinite, duration > 0 else { return }
+                Task { @MainActor [weak self, generation] in
+                    guard let self, self.currentItemGeneration == generation else { return }
+                    self.onDurationUpdate?(duration)
+                }
+            default:
+                break
+            }
         }
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
             queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.onEnded?() }
+        ) { [weak self, generation] _ in
+            Task { @MainActor [weak self, generation] in
+                guard let self, self.currentItemGeneration == generation else { return }
+                self.onEnded?()
+            }
         }
         player.play()
+        if playbackRate != 1 { player.rate = playbackRate }
     }
 
     func pause() { player.pause() }
-    func resume() { player.play() }
+    func resume() {
+        player.play()
+        if playbackRate != 1 { player.rate = playbackRate }
+    }
+
+    /// Playback speed for AVPlayer previews (0.5...2.0). Web playback speed
+    /// is controlled by the website player and is not forced from here.
+    func setRate(_ rate: Float) {
+        playbackRate = min(max(rate, 0.5), 2.0)
+        if player.currentItem != nil, player.timeControlStatus == .playing {
+            player.rate = playbackRate
+        }
+    }
 
     func seek(to seconds: Double) {
         let time = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
@@ -69,6 +106,7 @@ final class AudioPlaybackEngine {
     }
 
     private func clearCurrentItem() {
+        currentItemGeneration = UUID()
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil

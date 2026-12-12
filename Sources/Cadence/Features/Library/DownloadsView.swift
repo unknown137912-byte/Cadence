@@ -8,11 +8,13 @@ struct DownloadsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Downloads")
-                        .font(.largeTitle.bold())
+                        .font(CadenceTheme.pageTitle)
                         .foregroundStyle(Color.cadenceInk)
                     Text("Offline-ready previews saved on this Mac.")
                         .foregroundStyle(Color.cadenceMutedInk)
                 }
+
+                storageCard
 
                 if let message = appModel.downloads.errorMessage {
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -36,7 +38,7 @@ struct DownloadsView: View {
                             ForEach(appModel.library.downloadJobs) { job in
                                 DownloadRow(job: job)
                                 if job.id != appModel.library.downloadJobs.last?.id {
-                                    Divider().overlay(.white.opacity(0.08))
+                                    Divider().overlay(Color.primary.opacity(0.08))
                                 }
                             }
                         }
@@ -49,6 +51,54 @@ struct DownloadsView: View {
             .padding(.bottom, 42)
         }
         .navigationTitle("Downloads")
+    }
+
+    private var storageCard: some View {
+        SurfaceCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Storage", systemImage: "externaldrive")
+                    .font(.headline)
+                    .foregroundStyle(Color.cadenceInk)
+                HStack {
+                    Text("Used by completed downloads")
+                        .foregroundStyle(Color.cadenceInk)
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: appModel.downloadStorageBytes, countStyle: .file))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.cadenceMutedInk)
+                }
+                HStack {
+                    Text("Smart downloads (auto-download Loved previews)")
+                        .foregroundStyle(Color.cadenceInk)
+                    Spacer()
+                    Toggle("Smart downloads", isOn: Binding(
+                        get: { appModel.settings.settings.smartDownloads },
+                        set: { value in
+                            appModel.settings.update { $0.smartDownloads = value }
+                            if value { appModel.refreshSmartDownloads() }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(Color.cadenceAccent)
+                    .accessibilityLabel("Smart downloads")
+                }
+                HStack {
+                    Text("Storage cap")
+                        .foregroundStyle(Color.cadenceInk)
+                    Spacer()
+                    Stepper("\(appModel.settings.settings.downloadStorageCapMB) MB", value: Binding(
+                        get: { appModel.settings.settings.downloadStorageCapMB },
+                        set: { value in
+                            appModel.settings.update { $0.downloadStorageCapMB = value }
+                            appModel.refreshSmartDownloads()
+                        }
+                    ), in: 50...5000, step: 50)
+                }
+                Text("Smart downloads are best-effort: Loved tracks with a preview URL are queued when storage is under the cap. Cadence never downloads subscription audio.")
+                    .font(.caption)
+                    .foregroundStyle(Color.cadenceMutedInk)
+            }
+        }
     }
 }
 
@@ -115,18 +165,12 @@ private struct DownloadRow: View {
         case .completed:
             Menu {
                 if job.item.localFileURL != nil {
-                    Button {
-                        appModel.play(job.item, queue: [job.item])
-                    } label: {
+                    Button { appModel.play(job.item, queue: [job.item]) } label: {
                         Label("Play offline", systemImage: "play.fill")
                     }
                 }
-                Button { appModel.downloads.reveal(job) } label: {
-                    Label("Show in Finder", systemImage: "folder")
-                }
-                Button(role: .destructive) { appModel.downloads.remove(job.id) } label: {
-                    Label("Remove download", systemImage: "trash")
-                }
+                Button { appModel.downloads.reveal(job) } label: { Label("Show in Finder", systemImage: "folder") }
+                Button(role: .destructive) { appModel.downloads.remove(job.id) } label: { Label("Remove download", systemImage: "trash") }
             } label: {
                 Image(systemName: "ellipsis.circle").foregroundStyle(Color.cadenceMutedInk)
             }

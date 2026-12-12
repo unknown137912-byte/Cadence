@@ -45,7 +45,8 @@ final class CadenceFoundationTests: XCTestCase {
             subtitle: "Cadence",
             artist: "Cadence",
             durationSeconds: 180,
-            artworkTone: .ocean
+            artworkTone: .ocean,
+            videoId: "second-video"
         )
         let player = PlaybackController()
 
@@ -54,8 +55,8 @@ final class CadenceFoundationTests: XCTestCase {
 
         XCTAssertEqual(player.currentItem, second)
         XCTAssertEqual(player.currentIndex, 1)
-        XCTAssertFalse(player.isPlaying, "Metadata-only items have no playable URL and must not pretend playback started.")
-        XCTAssertNotNil(player.playbackError)
+        XCTAssertFalse(player.isPlaying, "The WebKit player is not attached in this unit test.")
+        XCTAssertNil(player.playbackError)
     }
 
     @MainActor
@@ -108,7 +109,8 @@ final class CadenceFoundationTests: XCTestCase {
             subtitle: "Cadence",
             artist: "Cadence",
             durationSeconds: 200,
-            artworkTone: .violet
+            artworkTone: .violet,
+            videoId: "sample-video"
         )
     }
 }
