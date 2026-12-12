@@ -26,4 +26,20 @@ final class NotificationService {
         )
         try? await center.add(request)
     }
+
+    func notifyNewRelease(_ item: MediaItem, artistName: String) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "New release from \(artistName)"
+        content.body = item.title
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "release-\(item.stableID)",
+            content: content,
+            trigger: nil
+        )
+        try? await center.add(request)
+    }
 }

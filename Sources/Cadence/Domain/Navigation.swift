@@ -41,6 +41,7 @@ enum AppSheet: Identifiable {
     case nowPlaying
     case queue
     case createPlaylist
+    case createSmartPlaylist
     case lyrics(MediaItem)
     case auth
     case downloadOptions(MediaItem)
@@ -50,6 +51,7 @@ enum AppSheet: Identifiable {
         case .nowPlaying: "now-playing"
         case .queue: "queue"
         case .createPlaylist: "create-playlist"
+        case .createSmartPlaylist: "create-smart-playlist"
         case .lyrics(let item): "lyrics-\(item.stableID)"
         case .auth: "auth"
         case .downloadOptions(let item): "download-\(item.stableID)"

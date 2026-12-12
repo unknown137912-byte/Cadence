@@ -31,7 +31,7 @@ struct DatabaseMigration: Sendable {
 /// and are recorded in `PRAGMA user_version`, so upgrades are safe and
 /// re-running the app never re-applies a migration.
 final class Database: @unchecked Sendable {
-    static let currentVersion = 1
+    static let currentVersion = 3
 
     static let migrations: [DatabaseMigration] = [
         DatabaseMigration(version: 1, statements: [
@@ -100,6 +100,65 @@ final class Database: @unchecked Sendable {
             "CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist ON playlist_tracks(playlist_id, position)",
             "CREATE INDEX IF NOT EXISTS idx_history_played ON history(played_at DESC)",
             "CREATE INDEX IF NOT EXISTS idx_liked_liked ON liked_tracks(liked_at DESC)"
+        ]),
+        DatabaseMigration(version: 2, statements: [
+            "ALTER TABLE playlists ADD COLUMN description TEXT",
+            "ALTER TABLE playlists ADD COLUMN folder TEXT",
+            "ALTER TABLE playlists ADD COLUMN is_smart INTEGER NOT NULL DEFAULT 0",
+            """
+            CREATE TABLE IF NOT EXISTS followed_artists (
+                artist_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                followed_at INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS track_ratings (
+                track_id TEXT PRIMARY KEY,
+                stars INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS play_counts (
+                track_id TEXT PRIMARY KEY,
+                item_json TEXT NOT NULL,
+                play_count INTEGER NOT NULL,
+                last_played INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS smart_rules (
+                playlist_id TEXT PRIMARY KEY,
+                rules_json TEXT NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS resume_positions (
+                track_id TEXT PRIMARY KEY,
+                seconds REAL NOT NULL
+            )
+            """
+        ]),
+        DatabaseMigration(version: 3, statements: [
+            """
+            CREATE TABLE IF NOT EXISTS track_added_dates (
+                track_id TEXT PRIMARY KEY,
+                added_at INTEGER NOT NULL
+            )
+            """,
+            """
+            INSERT OR IGNORE INTO track_added_dates (track_id, added_at)
+            SELECT id, liked_at FROM liked_tracks
+            """,
+            """
+            INSERT OR IGNORE INTO track_added_dates (track_id, added_at)
+            SELECT id, played_at FROM history
+            """,
+            """
+            INSERT OR IGNORE INTO track_added_dates (track_id, added_at)
+            SELECT pt.track_id, p.created_at FROM playlist_tracks pt
+            JOIN playlists p ON p.id = pt.playlist_id
+            """
         ])
     ]
 

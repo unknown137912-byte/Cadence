@@ -16,9 +16,25 @@ struct LyricsView: View {
                 Text(appModel.lyricsDocument.source.displayName)
                     .font(.caption)
                     .foregroundStyle(Color.cadenceMutedInk)
+                Toggle("Auto-scroll", isOn: Binding(
+                    get: { appModel.settings.settings.lyricsAutoScroll },
+                    set: { value in appModel.settings.update { $0.lyricsAutoScroll = value } }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .accessibilityLabel("Auto-scroll lyrics")
+                Button {
+                    Sharing.copyToClipboard(Sharing.lyricsSnippet(from: appModel.lyricsDocument))
+                    appModel.showMessage("Lyrics snippet copied")
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.bordered)
+                .disabled(appModel.lyricsDocument.lines.isEmpty)
+                .accessibilityLabel("Copy lyrics snippet")
             }
             .padding(20)
-            Divider().overlay(.white.opacity(0.08))
+            Divider().overlay(Color.primary.opacity(0.08))
             content
         }
         .frame(minWidth: 420, minHeight: 520)
@@ -41,19 +57,32 @@ struct LyricsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(Array(appModel.lyricsDocument.lines.enumerated()), id: \.offset) { index, line in
-                            Text(line.text.isEmpty ? "♪" : line.text)
-                                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                                .foregroundStyle(activeLineIndex == index ? Color.cadenceInk : Color.cadenceMutedInk.opacity(0.75))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(index)
-                                .accessibilityAddTraits(activeLineIndex == index ? .isSelected : [])
+                            Button {
+                                // Click a synced line to seek.
+                                if let time = line.time,
+                                   appModel.playback.currentItem?.stableID == item.stableID,
+                                   appModel.playback.durationSeconds > 0 {
+                                    appModel.playback.seek(to: time / appModel.playback.durationSeconds)
+                                }
+                            } label: {
+                                Text(line.text.isEmpty ? "♪" : line.text)
+                                    .font(.system(size: activeLineIndex == index ? 28 : 24, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(activeLineIndex == index ? Color.cadenceInk : Color.cadenceMutedInk.opacity(0.75))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .animation(.easeInOut(duration: 0.25), value: activeLineIndex)
+                            }
+                            .buttonStyle(.plain)
+                            .id(index)
+                            .accessibilityAddTraits(activeLineIndex == index ? .isSelected : [])
+                            .accessibilityLabel(activeLineIndex == index ? "Current lyric line: \(line.text)" : line.text)
                         }
                     }
                     .frame(maxWidth: 620, alignment: .leading)
                     .padding(28)
                 }
                 .onChange(of: activeLineIndex) { _, index in
-                    if let index { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(index, anchor: .center) } }
+                    guard appModel.settings.settings.lyricsAutoScroll, let index else { return }
+                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(index, anchor: .center) }
                 }
             }
         }

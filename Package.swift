@@ -17,6 +17,7 @@ let package = Package(
                 .linkedLibrary("sqlite3"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AppKit"),
+                .linkedFramework("AppIntents"),
                 .linkedFramework("CryptoKit"),
                 .linkedFramework("MediaPlayer"),
                 .linkedFramework("Network"),

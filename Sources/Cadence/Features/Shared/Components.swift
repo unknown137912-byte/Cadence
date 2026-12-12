@@ -1,4 +1,7 @@
+import AppKit
 import SwiftUI
+
+// MARK: - Artwork
 
 struct ArtworkView: View {
     let item: MediaItem
@@ -22,6 +25,7 @@ struct ArtworkView: View {
                     AsyncImage(url: artworkURL) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()
+                                .transition(.opacity)
                         } else if showSymbol {
                             placeholderSymbol
                         }
@@ -48,47 +52,226 @@ struct ArtworkView: View {
     }
 }
 
-struct MediaCard: View {
-    let item: MediaItem
-    let onOpen: () -> Void
-    let onPlay: () -> Void
+// MARK: - Animated equalizer (playing state, never color-only)
+
+struct EqualizerBars: View {
+    var isPlaying: Bool
+    var color: Color = .primary
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: Double = 0
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ArtworkView(item: item, size: 168, cornerRadius: CadenceTheme.cornerRadius)
-
-                    Text(item.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.cadenceInk)
-                        .lineLimit(1)
-
-                    Text(item.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(Color.cadenceMutedInk)
-                        .lineLimit(1)
-                }
-                .frame(width: 168, alignment: .leading)
-                .contentShape(Rectangle())
+        HStack(spacing: 2.5) {
+            ForEach(0..<4, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(color)
+                    .frame(width: 3, height: barHeight(index: index))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(item.accessibilityLabel)
+        }
+        .frame(height: 16)
+        .accessibilityLabel(isPlaying ? "Now playing" : "Paused")
+        .onAppear { startAnimation() }
+        .onChange(of: isPlaying) { _, _ in startAnimation() }
+    }
 
-            Button(action: item.isPlayableTrack ? onPlay : onOpen) {
-                Image(systemName: item.isPlayableTrack ? "play.fill" : "arrow.up.right")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.cadenceCanvas)
-                    .frame(width: 38, height: 38)
-                    .background(.white, in: Circle())
-                    .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-            }
-            .buttonStyle(.plain)
-            .padding(10)
-            .accessibilityLabel(item.isPlayableTrack ? "Play \(item.title)" : "Open \(item.title)")
+    private func barHeight(index: Int) -> CGFloat {
+        guard isPlaying, !reduceMotion else { return 6 }
+        let wave = sin(phase + Double(index) * 1.1)
+        return 6 + CGFloat(abs(wave)) * 9
+    }
+
+    private func startAnimation() {
+        guard isPlaying, !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
+            phase += Double.pi * 2
         }
     }
 }
+
+// MARK: - Media cards (mixed sizes, hover-reveal play)
+
+enum MediaCardSize: Equatable {
+    case editorial
+    case standard
+    case artist
+}
+
+struct MediaCard: View {
+    let item: MediaItem
+    var size: MediaCardSize = .standard
+    let onOpen: () -> Void
+    let onPlay: () -> Void
+
+    @Environment(AppModel.self) private var appModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    private var artworkSize: CGFloat {
+        switch size {
+        case .editorial: 220
+        case .standard: 168
+        case .artist: 168
+        }
+    }
+
+    private var isCurrent: Bool { appModel.playback.currentItem?.stableID == item.stableID }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack(alignment: .bottomTrailing) {
+                ArtworkView(
+                    item: item,
+                    size: artworkSize,
+                    cornerRadius: size == .artist ? artworkSize / 2 : CadenceTheme.cornerRadius
+                )
+                .shadow(color: .black.opacity(isHovering ? 0.28 : 0.14), radius: isHovering ? 20 : 12, y: isHovering ? 10 : 6)
+                .scaleEffect(isHovering && !reduceMotion ? 1.03 : 1.0)
+
+                if isCurrent {
+                    EqualizerBars(isPlaying: appModel.playback.isPlaying)
+                        .padding(8)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(8)
+                } else if isHovering || isFocused {
+                    Button(action: item.isPlayableTrack ? onPlay : onOpen) {
+                        Image(systemName: item.isPlayableTrack ? "play.fill" : "arrow.up.right")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Color.cadenceCanvas)
+                            .frame(width: 38, height: 38)
+                            .background(.white, in: Circle())
+                            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(10)
+                    .transition(.scale.combined(with: .opacity))
+                    .accessibilityLabel(item.isPlayableTrack ? "Play \(item.title)" : "Open \(item.title)")
+                }
+            }
+            .frame(width: artworkSize, height: artworkSize)
+
+            Text(item.title)
+                .font(CadenceTheme.cardTitle)
+                .foregroundStyle(isCurrent ? Color.cadenceAccent : Color.cadenceInk)
+                .lineLimit(1)
+            Text(item.subtitle)
+                .font(.caption)
+                .foregroundStyle(Color.cadenceMutedInk)
+                .lineLimit(1)
+        }
+        .frame(width: artworkSize, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .focusable()
+        .focused($isFocused)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, onOpen)
+        .accessibilityLabel(item.accessibilityLabel + (isCurrent ? ", currently playing" : ""))
+        .onHover { hovering in
+            withAnimation(CadenceMotion.hoverAnimation(reduceMotion: reduceMotion)) { isHovering = hovering }
+        }
+        .contextMenu { MediaItemContextMenu(item: item, onOpen: onOpen, onPlay: onPlay) }
+        .draggable(item.stableID)
+    }
+}
+
+// MARK: - Context menu (every row/card)
+
+struct MediaItemContextMenu: View {
+    let item: MediaItem
+    let onOpen: () -> Void
+    let onPlay: () -> Void
+    var playlistID: LocalPlaylist.ID? = nil
+
+    @Environment(AppModel.self) private var appModel
+
+    var body: some View {
+        Button {
+            if item.kind == .track { onPlay() } else { onOpen() }
+        } label: {
+            Label(item.kind == .track ? "Play now" : "Open details", systemImage: item.kind == .track ? "play.fill" : "info.circle")
+        }
+        .disabled(item.kind == .track && !item.isPlayableTrack)
+
+        if item.kind == .track {
+            Button { appModel.playNext(item) } label: { Label("Play next", systemImage: "arrow.down.to.line") }
+                .disabled(!item.isPlayableTrack)
+            Button { appModel.playSoon(item) } label: { Label("Play soon", systemImage: "clock") }
+                .disabled(!item.isPlayableTrack)
+            Button { appModel.startRadio(from: item) } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
+            Button { appModel.addToQueue(item) } label: { Label("Add to queue", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                .disabled(!item.isPlayableTrack)
+            Button { appModel.toggleLike(item) } label: {
+                Label(appModel.library.isLiked(item) ? "Remove from Liked Songs" : "Save to Liked Songs",
+                      systemImage: appModel.library.isLiked(item) ? "heart.slash" : "heart")
+            }
+        } else {
+            Button { appModel.startRadio(from: item) } label: { Label("Start radio", systemImage: "dot.radiowaves.left.and.right") }
+        }
+
+        if item.kind == .artist, let artistID = item.browseId ?? item.channelId, !artistID.isEmpty {
+            Button {
+                appModel.library.toggleFollow(item)
+                appModel.refreshNewReleases()
+            } label: {
+                let following = appModel.library.isFollowing(artistID: artistID)
+                Label(following ? "Unfollow artist" : "Follow artist", systemImage: following ? "person.badge.minus" : "person.badge.plus")
+            }
+        }
+
+        if item.previewURL != nil {
+            Button { appModel.presentedSheet = .downloadOptions(item) } label: { Label("Download preview", systemImage: "arrow.down.circle") }
+        }
+        if item.kind == .track {
+            Button { appModel.showLyrics(for: item) } label: { Label("View lyrics", systemImage: "text.quote") }
+        }
+        if item.kind == .track {
+            Menu("Star rating") {
+                ForEach(1...5, id: \.self) { stars in
+                    Button {
+                        appModel.library.setRating(stars, for: item)
+                        appModel.showMessage("Rated \(stars) of 5 stars")
+                    } label: {
+                        Label("\(stars) star\(stars == 1 ? "" : "s")", systemImage: stars <= (appModel.library.rating(for: item) ?? 0) ? "star.fill" : "star")
+                    }
+                }
+                if appModel.library.rating(for: item) != nil {
+                    Button("Clear rating", systemImage: "xmark.circle") {
+                        appModel.library.setRating(nil, for: item)
+                    }
+                }
+            }
+        }
+        let manualPlaylists = appModel.library.playlists.filter { !$0.isSmart }
+        if item.kind == .track, !manualPlaylists.isEmpty {
+            Menu("Add to playlist") {
+                ForEach(manualPlaylists) { playlist in
+                    Button(playlist.name) { appModel.addToPlaylist(item, playlistID: playlist.id) }
+                }
+            }
+        }
+        if item.kind == .track, let playlistID {
+            Button(role: .destructive) {
+                appModel.library.remove(item, from: playlistID)
+            } label: {
+                Label("Remove from this playlist", systemImage: "minus.circle")
+            }
+        }
+        Divider()
+        Button {
+            if let view = NSApp.keyWindow?.contentView {
+                Sharing.presentSharePicker(for: item, from: view)
+            } else {
+                Sharing.copyLink(for: item)
+            }
+        } label: { Label("Share…", systemImage: "square.and.arrow.up") }
+        Button { Sharing.copyLink(for: item) } label: { Label("Copy link", systemImage: "link") }
+            .disabled(Sharing.shareURL(for: item) == nil)
+        Button { Sharing.copyToClipboard("\(item.title) — \(item.artist)") } label: { Label("Copy title", systemImage: "doc.on.doc") }
+    }
+}
+
+// MARK: - Track row
 
 struct TrackRow: View {
     @Environment(AppModel.self) private var appModel
@@ -97,18 +280,26 @@ struct TrackRow: View {
     var index: Int?
     var showsArtwork = true
     var compact = false
+    var queue: [MediaItem]? = nil
+    var playlistID: LocalPlaylist.ID? = nil
 
     private var isCurrentItem: Bool {
-        appModel.playback.currentItem?.id == item.id
+        appModel.playback.currentItem?.stableID == item.stableID
     }
 
     var body: some View {
         HStack(spacing: 12) {
             if let index {
-                Text("\(index + 1)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(isCurrentItem ? Color.cadenceAccent : Color.cadenceMutedInk)
-                    .frame(width: 20, alignment: .trailing)
+                if isCurrentItem {
+                    EqualizerBars(isPlaying: appModel.playback.isPlaying, color: Color.cadenceAccent)
+                        .frame(width: 20)
+                        .accessibilityLabel("Currently playing")
+                } else {
+                    Text("\(index + 1)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Color.cadenceMutedInk)
+                        .frame(width: 20, alignment: .trailing)
+                }
             }
 
             if showsArtwork {
@@ -129,6 +320,17 @@ struct TrackRow: View {
 
             Spacer(minLength: 8)
 
+            if let rating = appModel.library.rating(for: item) {
+                HStack(spacing: 1) {
+                    ForEach(1...5, id: \.self) { star in
+                        Image(systemName: star <= rating ? "star.fill" : "star")
+                            .font(.caption2)
+                            .foregroundStyle(star <= rating ? .yellow : Color.cadenceMutedInk)
+                    }
+                }
+                .accessibilityLabel("Rated \(rating) of 5 stars")
+            }
+
             if item.isExplicit {
                 Text("E")
                     .font(.caption2.weight(.bold))
@@ -143,53 +345,7 @@ struct TrackRow: View {
             }
 
             Menu {
-                Button {
-                    if item.kind == .track {
-                        appModel.play(item)
-                    } else {
-                        appModel.showMedia(item)
-                    }
-                } label: {
-                    Label(item.kind == .track ? "Play now" : "Open details", systemImage: item.kind == .track ? "play.fill" : "info.circle")
-                }
-                .disabled(item.kind == .track && !item.isPlayableTrack)
-
-                Button {
-                    appModel.addToQueue(item)
-                } label: {
-                    Label("Add to queue", systemImage: "text.line.first.and.arrowtriangle.forward")
-                }
-
-                Button {
-                    appModel.toggleLike(item)
-                } label: {
-                    Label(appModel.library.isLiked(item) ? "Remove from Liked Songs" : "Save to Liked Songs", systemImage: appModel.library.isLiked(item) ? "heart.slash" : "heart")
-                }
-
-                if item.previewURL != nil {
-                    Button {
-                        appModel.presentedSheet = .downloadOptions(item)
-                    } label: {
-                        Label("Download preview", systemImage: "arrow.down.circle")
-                    }
-                }
-                if item.kind == .track {
-                    Button {
-                        appModel.showLyrics(for: item)
-                    } label: {
-                        Label("View lyrics", systemImage: "text.quote")
-                    }
-                }
-
-                if !appModel.library.playlists.isEmpty {
-                    Menu("Add to playlist") {
-                        ForEach(appModel.library.playlists) { playlist in
-                            Button(playlist.name) {
-                                appModel.addToPlaylist(item, playlistID: playlist.id)
-                            }
-                        }
-                    }
-                }
+                MediaItemContextMenu(item: item, onOpen: { appModel.showMedia(item) }, onPlay: { appModel.play(item, queue: queue) }, playlistID: playlistID)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
@@ -204,14 +360,21 @@ struct TrackRow: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if item.isPlayableTrack {
-                appModel.play(item)
+                appModel.play(item, queue: queue)
             } else {
                 appModel.showMedia(item)
             }
         }
+        .contextMenu {
+            MediaItemContextMenu(item: item, onOpen: { appModel.showMedia(item) }, onPlay: { appModel.play(item, queue: queue) }, playlistID: playlistID)
+        }
+        .draggable(item.stableID)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(item.accessibilityLabel + (isCurrentItem ? ", currently playing" : ""))
     }
 }
+
+// MARK: - Headings, empty/loading, pills, toasts
 
 struct SectionHeading: View {
     let title: String
@@ -223,7 +386,7 @@ struct SectionHeading: View {
         HStack(alignment: .lastTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.title3.weight(.bold))
+                    .font(CadenceTheme.sectionTitle)
                     .foregroundStyle(Color.cadenceInk)
                 if let subtitle {
                     Text(subtitle)
@@ -283,6 +446,39 @@ struct LoadingState: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Shimmering skeleton rows/cards while catalog data loads.
+struct SkeletonShelf: View {
+    var count: Int = 5
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shimmer = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 16) {
+                ForEach(0..<count, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 10) {
+                        RoundedRectangle(cornerRadius: CadenceTheme.cornerRadius, style: .continuous)
+                            .fill(Color.cadenceSurfaceRaised.opacity(shimmer ? 0.55 : 0.9))
+                            .frame(width: 168, height: 168)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.cadenceSurfaceRaised.opacity(0.8))
+                            .frame(width: 120, height: 12)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.cadenceSurfaceRaised.opacity(0.6))
+                            .frame(width: 90, height: 10)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { shimmer = true }
+            }
+        }
+        .accessibilityLabel("Loading")
     }
 }
 

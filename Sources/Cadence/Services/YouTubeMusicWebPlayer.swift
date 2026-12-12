@@ -206,8 +206,10 @@ extension YouTubeMusicWebPlayer: WKScriptMessageHandler, WKNavigationDelegate {
                 play()
             }
         case "state":
-            let current = max(0, payload["currentTime"] as? Double ?? 0)
-            let duration = max(0, payload["duration"] as? Double ?? 0)
+            let reportedCurrent = payload["currentTime"] as? Double ?? 0
+            let reportedDuration = payload["duration"] as? Double ?? 0
+            let current = reportedCurrent.isFinite ? max(0, reportedCurrent) : 0
+            let duration = reportedDuration.isFinite ? max(0, reportedDuration) : 0
             let playing = payload["isPlaying"] as? Bool ?? false
             isReady = duration > 0
             onTimeUpdate?(current, duration, playing)
