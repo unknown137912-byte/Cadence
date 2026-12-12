@@ -6,15 +6,30 @@ struct ArtworkView: View {
     var cornerRadius: CGFloat = CadenceTheme.compactCornerRadius
     var showSymbol = true
 
+    private var placeholderSymbol: some View {
+        Image(systemName: item.kind.symbolName)
+            .font(.system(size: size * 0.30, weight: .medium))
+            .foregroundStyle(.white.opacity(0.86))
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+            .frame(width: size, height: size)
+    }
+
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(LinearGradient(colors: item.artworkTone.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
-                if showSymbol {
-                    Image(systemName: item.kind.symbolName)
-                        .font(.system(size: size * 0.30, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.86))
-                        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                if let artworkURL = item.artworkURL {
+                    AsyncImage(url: artworkURL) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        } else if showSymbol {
+                            placeholderSymbol
+                        }
+                    }
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                } else if showSymbol {
+                    placeholderSymbol
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -60,8 +75,8 @@ struct MediaCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel(item.accessibilityLabel)
 
-            Button(action: onPlay) {
-                Image(systemName: "play.fill")
+            Button(action: item.isPlayableTrack ? onPlay : onOpen) {
+                Image(systemName: item.isPlayableTrack ? "play.fill" : "arrow.up.right")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(Color.cadenceCanvas)
                     .frame(width: 38, height: 38)
@@ -70,7 +85,7 @@ struct MediaCard: View {
             }
             .buttonStyle(.plain)
             .padding(10)
-            .accessibilityLabel("Play \(item.title)")
+            .accessibilityLabel(item.isPlayableTrack ? "Play \(item.title)" : "Open \(item.title)")
         }
     }
 }
@@ -129,10 +144,15 @@ struct TrackRow: View {
 
             Menu {
                 Button {
-                    appModel.play(item)
+                    if item.kind == .track {
+                        appModel.play(item)
+                    } else {
+                        appModel.showMedia(item)
+                    }
                 } label: {
-                    Label("Play now", systemImage: "play.fill")
+                    Label(item.kind == .track ? "Play now" : "Open details", systemImage: item.kind == .track ? "play.fill" : "info.circle")
                 }
+                .disabled(item.kind == .track && !item.isPlayableTrack)
 
                 Button {
                     appModel.addToQueue(item)
@@ -144,6 +164,21 @@ struct TrackRow: View {
                     appModel.toggleLike(item)
                 } label: {
                     Label(appModel.library.isLiked(item) ? "Remove from Liked Songs" : "Save to Liked Songs", systemImage: appModel.library.isLiked(item) ? "heart.slash" : "heart")
+                }
+
+                if item.previewURL != nil {
+                    Button {
+                        appModel.presentedSheet = .downloadOptions(item)
+                    } label: {
+                        Label("Download preview", systemImage: "arrow.down.circle")
+                    }
+                }
+                if item.kind == .track {
+                    Button {
+                        appModel.showLyrics(for: item)
+                    } label: {
+                        Label("View lyrics", systemImage: "text.quote")
+                    }
                 }
 
                 if !appModel.library.playlists.isEmpty {
@@ -168,7 +203,11 @@ struct TrackRow: View {
         .padding(.vertical, compact ? 5 : 8)
         .contentShape(Rectangle())
         .onTapGesture {
-            appModel.play(item)
+            if item.isPlayableTrack {
+                appModel.play(item)
+            } else {
+                appModel.showMedia(item)
+            }
         }
         .accessibilityElement(children: .contain)
     }
@@ -248,18 +287,14 @@ struct LoadingState: View {
 }
 
 struct ServiceStatusPill: View {
-    @AppStorage("cadence.showDevelopmentServiceStatus") private var showDevelopmentServiceStatus = true
-
     var body: some View {
-        if showDevelopmentServiceStatus {
-            Label("Native foundation · catalog service pending", systemImage: "hammer")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Color.cadenceMutedInk)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.white.opacity(0.07), in: Capsule())
-                .accessibilityLabel("Native foundation. Production catalog service is pending integration.")
-        }
+        Label("YouTube Music · official web player", systemImage: "waveform")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Color.cadenceMutedInk)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.white.opacity(0.07), in: Capsule())
+            .accessibilityLabel("YouTube Music catalog with the official website player.")
     }
 }
 

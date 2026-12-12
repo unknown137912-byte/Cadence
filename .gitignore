@@ -4,6 +4,7 @@
 
 # Xcode user state
 DerivedData/
+.artifacts/
 *.xcuserstate
 xcuserdata/
 

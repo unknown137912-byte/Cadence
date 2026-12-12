@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum CadenceTheme {
@@ -7,13 +8,19 @@ enum CadenceTheme {
 }
 
 extension Color {
-    static let cadenceCanvas = Color(red: 0.055, green: 0.06, blue: 0.085)
-    static let cadenceSurface = Color(red: 0.095, green: 0.105, blue: 0.145)
-    static let cadenceSurfaceRaised = Color(red: 0.14, green: 0.15, blue: 0.20)
-    static let cadenceInk = Color.white.opacity(0.94)
-    static let cadenceMutedInk = Color.white.opacity(0.60)
-    static let cadenceAccent = Color(red: 0.46, green: 0.55, blue: 1.0)
-    static let cadenceAccentWarm = Color(red: 1.0, green: 0.49, blue: 0.43)
+    static let cadenceCanvas = adaptive(dark: NSColor(red: 0.055, green: 0.06, blue: 0.085, alpha: 1), light: NSColor(red: 0.965, green: 0.97, blue: 0.985, alpha: 1))
+    static let cadenceSurface = adaptive(dark: NSColor(red: 0.095, green: 0.105, blue: 0.145, alpha: 1), light: .white)
+    static let cadenceSurfaceRaised = adaptive(dark: NSColor(red: 0.14, green: 0.15, blue: 0.20, alpha: 1), light: NSColor(red: 0.92, green: 0.93, blue: 0.96, alpha: 1))
+    static let cadenceInk = adaptive(dark: NSColor.white.withAlphaComponent(0.94), light: NSColor(red: 0.10, green: 0.11, blue: 0.15, alpha: 1))
+    static let cadenceMutedInk = adaptive(dark: NSColor.white.withAlphaComponent(0.60), light: NSColor(red: 0.36, green: 0.38, blue: 0.44, alpha: 1))
+    static let cadenceAccent = Color(red: 0.36, green: 0.43, blue: 0.95)
+    static let cadenceAccentWarm = Color(red: 0.84, green: 0.25, blue: 0.22)
+
+    private static func adaptive(dark: NSColor, light: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        })
+    }
 }
 
 extension ArtworkTone {
@@ -37,10 +44,10 @@ struct SurfaceCard<Content: View>: View {
     var body: some View {
         content
             .padding(16)
-            .background(Color.cadenceSurface.opacity(0.82), in: RoundedRectangle(cornerRadius: CadenceTheme.cornerRadius, style: .continuous))
+            .background(Color.cadenceSurface.opacity(0.90), in: RoundedRectangle(cornerRadius: CadenceTheme.cornerRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: CadenceTheme.cornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(0.075), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
             }
     }
 }
@@ -66,7 +73,7 @@ struct CircularControlStyle: ButtonStyle {
             .font(.headline)
             .foregroundStyle(prominent ? Color.cadenceCanvas : Color.cadenceInk)
             .frame(width: prominent ? 44 : 36, height: prominent ? 44 : 36)
-            .background(prominent ? Color.cadenceInk : Color.white.opacity(configuration.isPressed ? 0.16 : 0.09), in: Circle())
+            .background(prominent ? Color.cadenceInk : Color.cadenceSurfaceRaised.opacity(configuration.isPressed ? 0.86 : 0.64), in: Circle())
             .scaleEffect(configuration.isPressed ? 0.93 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }

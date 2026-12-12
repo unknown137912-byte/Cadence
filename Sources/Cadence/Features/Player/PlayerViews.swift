@@ -132,8 +132,22 @@ struct NowPlayingView: View {
                             .accessibilityLabel("Close Now Playing")
                         }
 
-                        ArtworkView(item: item, size: 360, cornerRadius: 28)
-                            .shadow(color: .black.opacity(0.30), radius: 30, y: 18)
+                        if item.videoId != nil {
+                            YouTubeMusicPlayerHost(player: appModel.playback.youtubeMusicPlayer)
+                                .frame(width: 520, height: 292)
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(alignment: .bottomLeading) {
+                                    Label("Official YouTube Music player", systemImage: "play.rectangle.fill")
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                        .padding(12)
+                                }
+                        } else {
+                            ArtworkView(item: item, size: 360, cornerRadius: 28)
+                                .shadow(color: .black.opacity(0.30), radius: 30, y: 18)
+                        }
 
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.title)
@@ -212,13 +226,33 @@ struct NowPlayingView: View {
                         }
 
                         SurfaceCard {
-                            HStack(spacing: 12) {
-                                Image(systemName: "info.circle")
-                                    .foregroundStyle(Color.cadenceAccent)
-                                Text("Playback controls are native. Live stream and audio-engine wiring are the next service migration slice.")
+                            VStack(alignment: .leading, spacing: 12) {
+                                Label(
+                                    appModel.playback.playbackError == nil
+                                        ? (item.videoId == nil ? "Preview playback" : "YouTube Music playback")
+                                        : "Playback issue",
+                                    systemImage: appModel.playback.playbackError == nil ? "waveform" : "exclamationmark.triangle"
+                                )
+                                .font(.headline)
+                                .foregroundStyle(appModel.playback.playbackError == nil ? Color.cadenceAccent : .orange)
+                                Text(appModel.playback.playbackError ?? (item.videoId == nil
+                                    ? "This track is playing as a short catalog preview."
+                                    : "Full playback is provided by music.youtube.com in the shared WebKit session, subject to your account, region, and YouTube's playback requirements."))
                                     .font(.subheadline)
                                     .foregroundStyle(Color.cadenceMutedInk)
-                                Spacer()
+                                    .fixedSize(horizontal: false, vertical: true)
+                                HStack {
+                                    Button { appModel.showLyrics(for: item) } label: {
+                                        Label("Lyrics", systemImage: "text.quote")
+                                    }
+                                    .buttonStyle(.bordered)
+                                    if item.previewURL != nil {
+                                        Button { appModel.presentedSheet = .downloadOptions(item) } label: {
+                                            Label("Download preview", systemImage: "arrow.down.circle")
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
+                                }
                             }
                         }
                         .frame(maxWidth: 580)

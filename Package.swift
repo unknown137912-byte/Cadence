@@ -12,7 +12,18 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Cadence",
-            path: "Sources/Cadence"
+            path: "Sources/Cadence",
+            linkerSettings: [
+                .linkedLibrary("sqlite3"),
+                .linkedFramework("AVFoundation"),
+                .linkedFramework("AppKit"),
+                .linkedFramework("CryptoKit"),
+                .linkedFramework("MediaPlayer"),
+                .linkedFramework("Network"),
+                .linkedFramework("Security"),
+                .linkedFramework("UserNotifications"),
+                .linkedFramework("WebKit")
+            ]
         ),
         .testTarget(
             name: "CadenceTests",

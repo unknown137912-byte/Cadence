@@ -1,7 +1,7 @@
 # NOVA Music — Native SwiftUI Migration Mind Map
 
-**Status:** planning only — no product migration has begun.  
-**Source of truth for this map:** the current, directly mounted `ui/src/App.svelte` UI; its actively imported route components; and the active Rust/Tauri backend. Legacy SvelteKit-style routes and uncompiled Rust modules are not treated as shipped features.
+**Status:** active native SwiftUI implementation; this document preserves the broader parity target and is not a claim that every mapped feature is complete. See `IMPLEMENTATION-STATUS.md` for the current shipped scope and explicit limits.
+**Original inventory source:** the earlier directly mounted `ui/src/App.svelte` UI, its imported routes, and the Rust/Tauri backend. Those files are historical product inventory, not code currently integrated by Cadence.
 
 ---
 
@@ -189,15 +189,11 @@ These items must be triaged and explicitly accepted, redesigned, or excluded; th
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-### 3.1 Recommended implementation decision
+### 3.1 Current implementation decision and remaining parity gate
 
-The first deliverable should be a **fully native SwiftUI macOS application**, not a web view or a Tauri wrapper. To keep risk, battery use and feature regressions controlled, the recommended migration is:
+Cadence now uses a **native SwiftUI macOS app**, a live iTunes Search adapter, AVPlayer, SQLite, Keychain, LRCLIB, and system media integrations. The old Rust/libmpv bridge described in earlier planning is not wired into this repository. The current catalog intentionally provides Apple's public song previews; a full NOVA Music parity build still requires a licensed full-catalog provider, its developer credentials, verified user authorization, and provider-specific playback/session handling.
 
-1. **Replace the entire visible app with SwiftUI.** All navigation, UI state, dialogs, settings and user interactions become Swift.
-2. **Initially reuse the mature Rust engine through a small, typed bridge** for stream resolution/InnerTube parsing and the libmpv playback path. This avoids an untested, simultaneous reimplementation of YouTube protocol behavior, ciphers, player behavior and auth.
-3. **Move backend services to Swift only when each service has parity tests and a measured benefit.** A later all-Swift core is possible, but should be a separate, deliberate phase—not a hidden rewrite inside the UI migration.
-
-This is the safest interpretation of “native SwiftUI”: the product is genuinely native to the user and the entire frontend is SwiftUI, while existing core functionality is migrated responsibly. If the requirement is **zero Rust in the eventual binary**, that is a larger explicit scope: the map supports it, but it should be approved after the native UI is stable.
+Keep provider access behind `CatalogProviding`, keep playback behind `PlaybackController`/`AudioPlaybackEngine`, and only claim features verified against the live provider. See the exact release and provider gates in `IMPLEMENTATION-STATUS.md`.
 
 ### 3.2 Swift module/package shape
 

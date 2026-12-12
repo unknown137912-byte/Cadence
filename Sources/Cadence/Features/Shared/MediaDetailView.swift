@@ -5,10 +5,11 @@ struct MediaDetailView: View {
     let item: MediaItem
 
     private var relatedTracks: [MediaItem] {
-        appModel.homeSections
-            .flatMap(\.items)
-            .filter { $0.kind == .track && $0.id != item.id }
-            .prefix(5)
+        let catalogItems = item.browseId.flatMap { appModel.catalogBrowseItems[$0] }
+            ?? appModel.homeSections.flatMap(\.items)
+        return catalogItems
+            .filter { $0.isPlayableTrack && $0.id != item.id }
+            .prefix(item.kind == .track ? 5 : 50)
             .map { $0 }
     }
 
@@ -44,6 +45,7 @@ struct MediaDetailView: View {
                                 Label("Play", systemImage: "play.fill")
                             }
                             .buttonStyle(PrimaryActionButtonStyle())
+                            .disabled(item.kind == .track ? !item.isPlayableTrack : relatedTracks.isEmpty)
 
                             Button {
                                 appModel.toggleLike(item)
@@ -61,6 +63,20 @@ struct MediaDetailView: View {
                                     appModel.addToQueue(item)
                                 } label: {
                                     Label("Add to queue", systemImage: "text.line.first.and.arrowtriangle.forward")
+                                }
+                                if item.kind == .track, item.previewURL != nil {
+                                    Button {
+                                        appModel.presentedSheet = .downloadOptions(item)
+                                    } label: {
+                                        Label("Download preview", systemImage: "arrow.down.circle")
+                                    }
+                                }
+                                if item.kind == .track {
+                                    Button {
+                                        appModel.showLyrics(for: item)
+                                    } label: {
+                                        Label("View lyrics", systemImage: "text.quote")
+                                    }
                                 }
                                 if !appModel.library.playlists.isEmpty {
                                     Menu("Add to playlist") {
@@ -84,21 +100,42 @@ struct MediaDetailView: View {
                 }
 
                 if item.kind == .track {
-                    SurfaceCard {
-                        HStack(spacing: 12) {
-                            Image(systemName: "text.quote")
-                                .foregroundStyle(Color.cadenceAccent)
-                            Text("Synchronized lyrics and source-aware lyric recovery will be connected to this detail surface during the lyrics migration slice.")
-                                .font(.subheadline)
-                                .foregroundStyle(Color.cadenceMutedInk)
-                            Spacer()
+                    Button { appModel.showLyrics(for: item) } label: {
+                        SurfaceCard {
+                            HStack(spacing: 12) {
+                                Image(systemName: "text.quote")
+                                    .foregroundStyle(Color.cadenceAccent)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Lyrics")
+                                        .font(.headline)
+                                        .foregroundStyle(Color.cadenceInk)
+                                    Text("Search LRCLIB for synced or plain lyrics")
+                                        .font(.subheadline)
+                                        .foregroundStyle(Color.cadenceMutedInk)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(Color.cadenceMutedInk)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show lyrics for \(item.title)")
+                }
+
+                if let browseID = item.browseId, appModel.catalogBrowseLoadingIDs.contains(browseID) {
+                    ProgressView("Loading YouTube Music collection…")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 12)
                 }
 
                 if !relatedTracks.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionHeading(title: "Continue listening", subtitle: "More from the native catalog fixture")
+                        SectionHeading(
+                            title: item.kind == .track ? "Continue listening" : "Tracks",
+                            subtitle: item.browseId.flatMap { appModel.catalogBrowseItems[$0] } == nil
+                                ? "More from the catalog" : "From YouTube Music"
+                        )
                         SurfaceCard {
                             VStack(spacing: 0) {
                                 ForEach(Array(relatedTracks.enumerated()), id: \.element.id) { index, track in
@@ -117,5 +154,6 @@ struct MediaDetailView: View {
         }
         .navigationTitle(item.title)
         .background(Color.cadenceCanvas)
+        .onAppear { appModel.loadCatalogBrowseContent(for: item) }
     }
 }

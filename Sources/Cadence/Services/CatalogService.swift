@@ -3,6 +3,11 @@ import Foundation
 protocol CatalogProviding: Sendable {
     func homeSections() async throws -> [MediaSection]
     func search(for query: String) async throws -> CatalogSearchResults
+    func browse(browseID: String) async throws -> [MediaItem]
+}
+
+extension CatalogProviding {
+    func browse(browseID: String) async throws -> [MediaItem] { [] }
 }
 
 enum CatalogServiceError: LocalizedError, Equatable, Sendable {
